@@ -29,7 +29,9 @@ Routine checks use fixtures and don't need osu! or paid translation credentials.
 
 ## Branch and pull request workflow
 
-Start from an up-to-date `main` and make a branch for each issue or coherent change, such as `fix/translation-cache` or `docs/model-setup`. Open a PR against `main`; keep it draft while work or required checks are outstanding. Link the issue with `Closes #123` when applicable.
+Start from an up-to-date `main` and make a branch for each issue or coherent change. Name it `<type>/<short-description>`, such as `fix/translation-cache` or `docs/model-setup`. Use one of the commit types listed below, followed by one slash and lowercase words or digits separated by single hyphens. Describe the work without author or tool prefixes; for example, use `fix/ui-consistency`, not `codex/fix-ui-consistency`.
+
+Open a PR against `main`; keep it draft while work or required checks are outstanding. Link the issue with `Closes #123` when applicable.
 
 Use lowercase Conventional Commits for commit subjects and PR titles, with an optional scope and a summary of at most 72 characters including the prefix:
 
@@ -39,7 +41,7 @@ fix: prune translations for expired messages
 docs: explain local model setup
 ```
 
-Allowed types are `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `style` and `revert`. Write the summary as an action without a trailing period. For a breaking change, add `!` after the type or scope and explain it with a `BREAKING CHANGE:` footer. CI checks PR title format and length.
+Allowed types are `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `style` and `revert`. Write the summary as an action without a trailing period. For a breaking change, add `!` after the type or scope and explain it with a `BREAKING CHANGE:` footer. CI checks the source branch name and PR title format and length.
 
 Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md): describe the problem and resulting behavior in **Summary**, add relevant **Implementation notes**, and list the checks you actually ran under **Checks**. If a check doesn't apply, explain why. Keep the PR focused and review the diff before pushing; leave generated output, models, local settings, credentials and chat data out of Git.
 

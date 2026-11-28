@@ -36,6 +36,7 @@ namespace Chatter.Tests {
             if (args.Length == 1 && args[0] == "--test-plamo") { Run("PLaMo CPU and Vulkan fixtures", ReleaseCandidateTests.Plamo); return failed == 0 ? 0 : 1; }
             if (args.Length == 1 && args[0] == "--commands-live") { Run("native command hook validation", ReleaseCandidateTests.CommandsLive); return failed == 0 ? 0 : 1; }
             if (args.Length == 1 && args[0] == "--modern-transcript-test") { Run("modern transcript integration", ModernTranscriptTests.Run); return failed == 0 ? 0 : 1; }
+            if (args.Length == 1 && args[0] == "--renderer-recovery-test") { Run("renderer failure recovery", RendererRecoveryTests.Run); return failed == 0 ? 0 : 1; }
             if (args.Length == 1 && args[0] == "--settings-transition-test") { Run("settings window transitions", SettingsTransitionTests.Run); return failed == 0 ? 0 : 1; }
             if (args.Length == 2 && args[0] == "--settings-paint-test") { Run("settings retained pixels", () => SettingsPaintTests.Run(args[1])); return failed == 0 ? 0 : 1; }
             if (args.Length == 1 && args[0] == "--transcript-menu-test") { Run("translation target menu lifecycle", TranscriptMenuTests.TranslationTargets); return failed == 0 ? 0 : 1; }
@@ -59,6 +60,7 @@ namespace Chatter.Tests {
             Run("settings selector keyboard, popup and accessibility", SettingsTests.PickerInteraction);
             Run("lazy settings and background model inventory", SettingsTests.LazyPages);
             Run("transcript keeps its place", UiTests.Transcript);
+            Run("fallback font, grouping and translation actions", TranscriptConsistencyTests.Run);
             Run("translation target menu lifecycle", TranscriptMenuTests.TranslationTargets);
             Run("conversation refresh keeps selection", UiTests.Refresh);
             Run("rounded controls match their parent", UiTests.RoundedControls);

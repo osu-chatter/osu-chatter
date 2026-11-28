@@ -172,6 +172,8 @@ namespace Chatter.App {
         string hotUrl = "";
         readonly HashSet<string> appliedManual = new HashSet<string>();
         bool appliedUpgrade;
+        static bool Grouped(ChatMessage? previous, ChatMessage message) => previous != null && !previous.System && !message.System && previous.Sender == message.Sender && previous.Outgoing == message.Outgoing && message.Sender.Length > 0;
+        bool CanTranslate(ChatMessage message, bool translated, string? error) => ShowTranslate && !message.Outgoing && !message.System && !ManualTranslations.Contains(message.Id) && (AllowUpgrade || (!translated && string.IsNullOrEmpty(error)));
 
         public TranscriptView() {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
@@ -239,8 +241,7 @@ namespace Chatter.App {
                     previous = null;
                     continue;
                 }
-                bool grouped = previous != null && previous.Sender == message.Sender
-                    && previous.Outgoing == message.Outgoing && message.Sender.Length > 0;
+                bool grouped = Grouped(previous, message);
                 block.ShowSender = !message.Outgoing && !grouped && message.Sender.Length > 0;
                 string translated;
                 translations.TryGetValue(message.Id, out translated);
@@ -249,17 +250,16 @@ namespace Chatter.App {
                 errors.TryGetValue(message.Id, out error);
                 TextFormatFlags bodyFlags = PaintKit.Direction(message.Text);
                 TextFormatFlags translationFlags = hasTranslation ? PaintKit.Direction(translated) : PaintKit.Wrap;
-                var body = PaintKit.Measure(message.Text, UiFont.Message, maxText, bodyFlags);
+                var body = PaintKit.Measure(message.Text, MessageFont, maxText, bodyFlags);
                 Size translationSize = Size.Empty;
                 Size errorSize = Size.Empty;
                 if (hasTranslation) {
-                    translationSize = PaintKit.Measure(translated, UiFont.Body, maxText, translationFlags);
+                    translationSize = PaintKit.Measure(translated, MessageFont, maxText, translationFlags);
                 }
                 if (!string.IsNullOrEmpty(error)) {
                     errorSize = PaintKit.Measure(error, UiFont.Small, maxText);
                 }
-                bool upgraded = appliedManual.Contains(message.Id);
-                bool link = ShowTranslate && !upgraded && (AllowUpgrade || (!hasTranslation && string.IsNullOrEmpty(error)));
+                bool link = CanTranslate(message, hasTranslation, error);
                 string linkCaption = hasTranslation ? "Retranslate" : "Translate";
                 int linkWidth = hasTranslation ? 84 : 70;
                 int nameGap = block.ShowSender ? 22 : 0;
@@ -267,9 +267,9 @@ namespace Chatter.App {
                 bubbleWidth = Math.Max(bubbleWidth, errorSize.Width);
                 bubbleWidth = Math.Min(maxText, Math.Max(link ? (hasTranslation ? 156 : 128) : 96, bubbleWidth)) + 28;
                 int textWidth = bubbleWidth - 28;
-                body = PaintKit.Measure(message.Text, UiFont.Message, textWidth, bodyFlags);
+                body = PaintKit.Measure(message.Text, MessageFont, textWidth, bodyFlags);
                 int extra = 26;
-                if (hasTranslation) extra += PaintKit.Measure(translated, UiFont.Body, textWidth, translationFlags).Height + 12;
+                if (hasTranslation) extra += PaintKit.Measure(translated, MessageFont, textWidth, translationFlags).Height + 12;
                 if (!string.IsNullOrEmpty(error)) extra += PaintKit.Measure(error, UiFont.Small, textWidth).Height + 8;
                 if (link && !string.IsNullOrEmpty(error)) extra += 16;
                 int bubbleHeight = 12 + body.Height + extra;
@@ -345,17 +345,17 @@ namespace Chatter.App {
                 PaintKit.StrokeRound(g, bubble, 10, message.Outgoing ? Color.FromArgb(103, 45, 65) : Color.FromArgb(40, 46, 57));
                 int textWidth = bubble.Width - 28;
                 var bodyRect = new Rectangle(bubble.X + 14, bubble.Y + 10, textWidth, bubble.Height - 20);
-                TextRenderer.DrawText(g, message.Text, UiFont.Message, bodyRect, Palette.Ink, PaintKit.Direction(message.Text));
+                TextRenderer.DrawText(g, message.Text, MessageFont, bodyRect, Palette.Ink, PaintKit.Direction(message.Text));
                 DrawLinkLines(g, block, bodyRect);
-                var bodySize = PaintKit.Measure(message.Text, UiFont.Message, textWidth, PaintKit.Direction(message.Text));
+                var bodySize = PaintKit.Measure(message.Text, MessageFont, textWidth, PaintKit.Direction(message.Text));
                 int cursor = bodyRect.Y + bodySize.Height + 8;
                 string translated;
                 if (translations.TryGetValue(message.Id, out translated) && translated != message.Text) {
                     using (var pen = new Pen(Color.FromArgb(64, 255, 255, 255)))
                         g.DrawLine(pen, bubble.X + 14, cursor, bubble.Right - 14, cursor);
                     cursor += 6;
-                    var translationSize = PaintKit.Measure(translated, UiFont.Body, textWidth, PaintKit.Direction(translated));
-                    TextRenderer.DrawText(g, translated, UiFont.Body, new Rectangle(bubble.X + 14, cursor, textWidth, translationSize.Height + 2), Color.FromArgb(214, 219, 228), PaintKit.Direction(translated));
+                    var translationSize = PaintKit.Measure(translated, MessageFont, textWidth, PaintKit.Direction(translated));
+                    TextRenderer.DrawText(g, translated, MessageFont, new Rectangle(bubble.X + 14, cursor, textWidth, translationSize.Height + 2), Color.FromArgb(214, 219, 228), PaintKit.Direction(translated));
                     cursor += translationSize.Height + 6;
                 }
                 string error;
@@ -644,13 +644,13 @@ namespace Chatter.App {
 
         // MeasureText on .NET Framework adds glyph padding that DrawText does not draw.
         // GDI advances of the same line match the glyphs in the bubble, so the underline sits on the link.
-        static List<TextLink> LayoutLinks(LineMeasure measure, string text, List<ChatLinks.Span> spans, int width, TextFormatFlags flags) {
+        List<TextLink> LayoutLinks(LineMeasure measure, string text, List<ChatLinks.Span> spans, int width, TextFormatFlags flags) {
             var links = new List<TextLink>();
             if (measure == null || spans == null || spans.Count == 0 || string.IsNullOrEmpty(text) || width <= 0) return links;
             bool rightToLeft = (flags & TextFormatFlags.RightToLeft) != 0;
             int lineHeight = measure.LineHeight;
-            if (lineHeight < 1) lineHeight = UiFont.Message.Height;
-            int limit = PaintKit.Measure(text, UiFont.Message, width, flags).Height;
+            if (lineHeight < 1) lineHeight = MessageFont.Height;
+            int limit = PaintKit.Measure(text, MessageFont, width, flags).Height;
             if (limit < lineHeight) limit = lineHeight;
             int y = 0;
             int index = 0;
@@ -728,10 +728,11 @@ namespace Chatter.App {
             public static LineMeasure Open(Control control) {
                 Graphics graphics = control.CreateGraphics();
                 IntPtr dc = graphics.GetHdc();
-                IntPtr font = UiFont.Message.ToHfont();
+                Font face = control is TranscriptView transcript ? transcript.MessageFont : UiFont.Message;
+                IntPtr font = face.ToHfont();
                 IntPtr previous = SelectObject(dc, font);
                 TextMetric metric;
-                int height = GetTextMetrics(dc, out metric) && metric.Height > 0 ? metric.Height : UiFont.Message.Height;
+                int height = GetTextMetrics(dc, out metric) && metric.Height > 0 ? metric.Height : face.Height;
                 return new LineMeasure(graphics, dc, font, previous, height);
             }
 

@@ -1,27 +1,27 @@
-# osu-chatter 1.0.0
+# osu-chatter 1.1.0
 
-Read and translate osu!stable conversations in Chatter, over the game, or directly in osu!'s chat.
+This release improves chat rendering and settings responsiveness, and adds more local translation options.
 
-## Chat and translation
+## New
 
-- Translate incoming messages and preview translated replies before sending.
-- Use local Argos translation, Hy-MT2 Fast/Quality, MADLAD-400, PLaMo Translate, DeepL API, LibreTranslate or an OpenAI-compatible server.
-- Choose separate providers for automatic translation and the Translate button, with language choices remembered per conversation.
-- Give supported AI providers preceding messages and terms to preserve. Retry individual translations or choose another target language.
-- Select and search chat text, follow links and open player profiles. The modern view supports color emoji and RTL text, with a built-in renderer available without WebView2.
-- Adjust text size, keep the window on top, receive private-message notifications and minimize to the tray.
+- MADLAD-400 and PLaMo Translate local model presets.
+- CPU/Vulkan engine selection with GPU offload status shown in the app.
+- Select existing/custom GGUF models from any drive and prepare their engine separately.
 
-## In-game chat
+## Fixes and improvements
 
-- Move, resize and scroll an overlay, lock it for mouse pass-through, and reply from its reply panel.
-- Show translations in osu!'s own chat, including exclusive fullscreen. Choose translation only, translation with the original, or original text.
-- Translate replies from osu!'s chat box with `/t <language> <message>` or `/translate`.
-- Inspect client compatibility in Settings → About to help diagnose integration errors after game updates.
+- Smoother chat updates with fewer redundant renders, preserving text selection and reading position as messages and translations arrive.
+- Faster settings transitions and fixes for stale content left behind after scrolling or switching sections.
+- Improved settings dropdowns, keyboard navigation and focus handling.
+- Shared settings controls in first-run setup and the reply panel, including complete Chat API configuration during setup.
+- Consistent message grouping, translation actions and text-size settings across both chat renderers.
+- Retained chat history and reading position when a WebView2 process stops, with a built-in renderer available until WebView2 is re-enabled.
+- Shorter documentation with setup guides, language codes and in-game command examples.
 
-## Installation
+## Updating
 
-Extract the complete ZIP and run `chatter.exe`, keeping `chatter.exe.config` beside it. Requires Windows 10/11 x64, .NET Framework 4.8 and osu!stable. osu!lazer isn't supported.
+Close Chatter, extract the complete ZIP and keep `chatter.exe.config` beside `chatter.exe`. Your saved settings and downloaded models remain in their existing folders.
 
-Sending and native chat translation work in menus or the lobby. The overlay needs windowed/borderless mode. Local models download separately; hosted providers receive submitted text and may charge for usage. Chatter keeps chat text in memory rather than saving a chat archive.
+Requires Windows 10/11 x64, .NET Framework 4.8 and osu!stable. See the [translation guide](https://github.com/osu-chatter/osu-chatter/blob/main/docs/translation.md) for model setup and provider limitations.
 
-See [Getting started](README.md#getting-started), [translation setup](docs/translation.md) and [troubleshooting](docs/troubleshooting.md). Dependency notices are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt); license terms are in [LICENSE](LICENSE).
+[Full changes since v1.0.0](https://github.com/osu-chatter/osu-chatter/compare/v1.0.0...v1.1.0)

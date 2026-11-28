@@ -38,6 +38,7 @@ namespace Chatter.App {
                     AutoTranslateIncoming = args[0] != "--shot-deepl"
                 }, true, false)) {
                     setup.StartPosition = FormStartPosition.Manual;
+                    setup.CaptureMode = true; setup.ShowInTaskbar = false;
                     setup.Location = new Point(-2400, -2400);
                     setup.Show();
                     Application.DoEvents();
@@ -95,28 +96,32 @@ namespace Chatter.App {
         }
 
         static void Capture(string path, string mode, string section) {
-            using (var form = new MainForm()) {
-                form.DemoMode = true;
-                form.StartPosition = FormStartPosition.Manual;
-                form.Location = new Point(-2400, -2400);
+            using (var form = new MainForm { DemoMode = true, CaptureMode = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-10000, -10000) }) {
+                Exception? failure = null;
                 form.ClientSize = new Size(1100, 720);
-                form.Show();
-                if (mode == "--shot-empty") form.LoadOffline();
-                else form.LoadDemo();
-                if (mode == "--shot-settings") form.OpenSettingsPage(section);
-                Application.DoEvents();
-                form.Refresh();
-                Point origin = form.PointToScreen(Point.Empty);
-                int trimX = origin.X - form.Left;
-                int trimY = origin.Y - form.Top;
-                using (var full = new Bitmap(form.Width, form.Height)) {
-                    form.DrawToBitmap(full, new Rectangle(0, 0, form.Width, form.Height));
-                    var client = new Rectangle(trimX, trimY, form.ClientSize.Width, form.ClientSize.Height);
-                    if (client.Right > full.Width) client.Width = full.Width - client.X;
-                    if (client.Bottom > full.Height) client.Height = full.Height - client.Y;
-                    using (var bitmap = full.Clone(client, full.PixelFormat))
-                        bitmap.Save(path, System.Drawing.Imaging.ImageFormat.Png);
-                }
+                form.Shown += async delegate {
+                    try {
+                        if (mode == "--shot-empty") form.LoadOffline(); else form.LoadDemo();
+                        form.EnableReleasePreview();
+                        var until = DateTime.UtcNow.AddSeconds(20);
+                        while (form.TranscriptState.Length == 0) { if (DateTime.UtcNow > until) throw new TimeoutException("Chat renderer initialization"); await System.Threading.Tasks.Task.Delay(30); }
+                        if (mode == "--shot-settings") form.OpenSettingsPage(section);
+                        await System.Threading.Tasks.Task.Delay(150);
+                        using (var full = new Bitmap(form.Width, form.Height)) {
+                            form.DrawToBitmap(full, new Rectangle(0, 0, full.Width, full.Height));
+                            Point origin = form.PointToScreen(Point.Empty);
+                            int x = origin.X - form.Left, y = origin.Y - form.Top;
+                            using (var chat = await form.CaptureTranscript()) {
+                                if (chat != null) using (var graphics = Graphics.FromImage(full)) { var bounds = form.TranscriptBounds; bounds.Offset(x, y); graphics.DrawImage(chat, bounds); }
+                            }
+                            using (var bitmap = full.Clone(new Rectangle(x, y, form.ClientSize.Width, form.ClientSize.Height), full.PixelFormat)) bitmap.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+                        }
+                        Console.WriteLine("Screenshot renderer: " + form.TranscriptState);
+                    } catch (Exception ex) { failure = ex; }
+                    finally { form.Close(); }
+                };
+                Application.Run(form);
+                if (failure != null) throw failure;
             }
         }
     }

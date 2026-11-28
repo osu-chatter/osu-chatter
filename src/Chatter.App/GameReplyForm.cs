@@ -7,11 +7,14 @@ using Chatter;
 
 namespace Chatter.App {
     sealed class GameReplyForm : Form {
+        readonly Label heading = new Label { Font = UiFont.BodyStrong, ForeColor = Palette.Ink };
+        readonly PillButton close = new PillButton { Caption = "×" };
+        readonly Label arrow = new Label { Text = "→", ForeColor = Palette.Muted };
         readonly LineField draft = new LineField();
         readonly PillButton preview = new PillButton { Caption = "Preview" };
         readonly PillButton send = new PillButton { Caption = "Send", Filled = true };
         readonly TextBox result = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BackColor = Palette.Elevated, ForeColor = Palette.Ink, BorderStyle = BorderStyle.None };
-        readonly DarkPicker from = new DarkPicker(), to = new DarkPicker();
+        readonly SettingsPicker from = new SettingsPicker(), to = new SettingsPicker();
         readonly Label count = new Label { ForeColor = Palette.Muted, Font = UiFont.Small };
         readonly Func<TranslationRequest, Task<string>> translate;
         readonly Func<TranslationRequest, Task<SendReceipt>> submit;
@@ -21,19 +24,18 @@ namespace Chatter.App {
             Func<string, TranslationRequest> requestFor, Func<TranslationRequest, Task<string>> translate, Func<TranslationRequest, Task<SendReceipt>> submit) {
             this.requestFor = requestFor; this.translate = translate; this.submit = submit;
             Text = "Reply · " + channel; Font = UiFont.Body; BackColor = Palette.Bg; ForeColor = Palette.Ink;
-            ShowInTaskbar = false; FormBorderStyle = FormBorderStyle.None; AutoScaleMode = AutoScaleMode.Dpi; StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false; FormBorderStyle = FormBorderStyle.None; AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi; StartPosition = FormStartPosition.Manual;
             ClientSize = new Size(520, 310); KeyPreview = true; TopMost = true; Padding = new Padding(1);
-            var heading = new Label { Text = "Reply to " + channel, Font = UiFont.BodyStrong, ForeColor = Palette.Ink, Location = new Point(20, 14), Size = new Size(430, 28) };
-            var close = new PillButton { Caption = "×", Location = new Point(472, 10), Size = new Size(32, 30) }; close.Click += delegate { if (!busy) Close(); };
+            heading.Text = "Reply to " + channel;
+            close.Click += delegate { if (!busy) Close(); };
             heading.MouseDown += (sender, e) => { if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1, new IntPtr(2), IntPtr.Zero); } };
             from.Items.Add("Automatic"); from.Items.AddRange(ChatRules.LanguageNames); to.Items.AddRange(ChatRules.LanguageNames);
             from.SelectedIndex = Math.Max(0, Array.IndexOf(ChatRules.LanguageNames, source) + 1); to.SelectedIndex = Math.Max(0, Array.IndexOf(ChatRules.LanguageNames, target));
-            from.SetBounds(20, 55, 220, 32); to.SetBounds(274, 55, 226, 32);
-            var arrow = new Label { Text = "→", ForeColor = Palette.Muted, Location = new Point(245, 62), Size = new Size(24, 24) };
-            draft.SetBounds(20, 104, 480, 44); draft.Input.MaxLength = 400; draft.Input.RightToLeft = rightToLeft ? RightToLeft.Yes : RightToLeft.No; draft.Cue("Type a message…");
-            preview.SetBounds(20, 160, 100, 34); send.SetBounds(400, 160, 100, 34); count.SetBounds(136, 168, 248, 24);
-            result.SetBounds(20, 211, 480, 78); result.Text = "Preview checks the translation. Enter sends once. Esc closes.";
+            draft.Input.MaxLength = 400; draft.Input.RightToLeft = rightToLeft ? RightToLeft.Yes : RightToLeft.No; draft.Cue("Type a message…");
+            result.Text = "Preview checks the translation. Enter sends once. Esc closes.";
             Controls.AddRange(new Control[] { heading, close, from, to, arrow, draft, preview, send, count, result });
+            from.AccessibleName = "Source language"; to.AccessibleName = "Target language";
+            draft.Input.AccessibleName = "Reply message"; result.AccessibleName = "Translation preview"; close.AccessibleName = "Close reply";
             draft.Input.TextChanged += delegate { tooLong = false; result.Text = ""; RefreshButtons(); };
             preview.Click += async delegate { await Translate(false); }; send.Click += async delegate { await Translate(true); };
             from.SelectedIndexChanged += delegate { draft.Input.RightToLeft = from.SelectedIndex > 0 && ChatRules.RightToLeft(ChatRules.Languages[from.SelectedIndex - 1]) ? RightToLeft.Yes : RightToLeft.No; };
@@ -42,6 +44,19 @@ namespace Chatter.App {
             draft.Input.KeyDown += async (sender, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await Translate(true); } };
             KeyDown += (sender, e) => { if (e.KeyCode == Keys.Escape && !busy) { e.SuppressKeyPress = true; Close(); } };
             RefreshButtons();
+        }
+        int Px(int value) => PaintKit.Px(this, value);
+        protected override void OnLayout(LayoutEventArgs e) {
+            base.OnLayout(e); if (draft == null || from == null || heading == null) return;
+            int width = ClientSize.Width, pad = Px(20), gap = Px(34), half = Math.Max(1, (width - pad * 2 - gap) / 2);
+            heading.SetBounds(pad, Px(14), Math.Max(1, width - Px(90)), Px(28));
+            close.SetBounds(width - Px(48), Px(10), Px(32), Px(30));
+            from.SetBounds(pad, Px(55), half, Px(34)); arrow.SetBounds(pad + half + Px(5), Px(62), Px(24), Px(24));
+            to.SetBounds(pad + half + gap, Px(55), half, Px(34));
+            draft.SetBounds(pad, Px(104), Math.Max(1, width - pad * 2), Px(44));
+            preview.SetBounds(pad, Px(160), Px(100), Px(34)); send.SetBounds(width - pad - Px(100), Px(160), Px(100), Px(34));
+            count.SetBounds(Px(136), Px(168), Math.Max(1, width - Px(272)), Px(24));
+            result.SetBounds(pad, Px(211), Math.Max(1, width - pad * 2), Math.Max(Px(40), ClientSize.Height - Px(232)));
         }
         protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); using (var pen = new Pen(Palette.Line)) e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1); }
         protected override void OnShown(EventArgs e) { base.OnShown(e); draft.Input.Focus(); draft.Input.SelectionStart = draft.Input.TextLength; }

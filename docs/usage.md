@@ -68,11 +68,13 @@ A command expires after 45 seconds. For a large local model, run **Preview** in 
 
 **Ctrl+,** opens Settings in the main window. **Save changes** or **Ctrl+S** applies edits. **Back to chat** or **Esc** discards unsaved edits and returns to your conversation and draft. Reading continues while Settings is open, and sections remember their scroll positions.
 
-**Settings → Application** controls the modern chat view and its text size (11–24), Always on top, startup reading, private-message notifications and minimize-to-tray. Window position, size and maximized state are saved automatically. Notifications while unfocused don't include message text.
+**Settings → Application** includes **Use modern selectable transcript with color emoji**, message text size (11–24), Always on top, startup reading, private-message notifications and minimize-to-tray. Window position, size and maximized state are saved automatically. Notifications while unfocused don't include message text.
 
 If **minimize-to-tray** is on, closing or minimizing the window keeps Chatter running. Use **Quit** in the tray menu to exit.
 
-The modern chat view uses Microsoft Edge WebView2. A built-in renderer is available when that runtime is missing. **Settings → About → Check for app updates** opens the releases page; download and extract the new ZIP to update, closing the older Chatter instance first.
+The main window, settings, first-run setup and reply panel use Windows Forms. Microsoft Edge WebView2 renders the modern message history in the app and overlay. If the runtime is missing or its browser/render process stops, Chatter switches that history to its built-in renderer while keeping retained messages and the reading position. Message text size applies to both renderers. To retry WebView2, quit Chatter completely and start it again, or turn **Use modern selectable transcript with color emoji** off and on under **Settings → Application**, saving after each change.
+
+First-run setup uses the same provider, language and model controls as Settings. **Settings → About → Check sender (no message)** checks the game sender without submitting a message. **Check for app updates** opens the releases page; download and extract the new ZIP to update, closing the older Chatter instance first.
 
 ## Keyboard shortcuts
 

@@ -80,6 +80,8 @@ function Check-App {
     if ($ModernTranscriptCheck) {
         & $testsPath '--modern-transcript-test'
         if ($LASTEXITCODE -ne 0) { throw 'Modern transcript integration check failed.' }
+        & $testsPath '--renderer-recovery-test'
+        if ($LASTEXITCODE -ne 0) { throw 'Renderer recovery integration check failed.' }
         & $testsPath '--settings-transition-test'
         if ($LASTEXITCODE -ne 0) { throw 'Settings transition integration check failed.' }
     }

@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Chatter;
 
@@ -11,6 +12,9 @@ namespace Chatter.App {
     sealed partial class TranscriptView {
         ModernTranscript? modern;
         int textSize = 14;
+        Font? messageFont;
+        Font MessageFont => messageFont ?? UiFont.Message;
+        bool modernFailed;
         public Dictionary<string, string> Statuses = new Dictionary<string, string>();
         readonly Dictionary<Image, string> imageData = new Dictionary<Image, string>();
         readonly Dictionary<Image, string> imageKeys = new Dictionary<Image, string>();
@@ -19,20 +23,45 @@ namespace Chatter.App {
         public void RefreshPlayers() { SyncModern(false); Invalidate(); }
         public void RefreshAnimation() { if (modern == null && Visible) Invalidate(); }
         public string ModernStatus { get; private set; } = "";
+        internal Task<Bitmap?> CaptureModernPreview() => modern == null || !Visible ? Task.FromResult<Bitmap?>(null) : CaptureSnapshot();
+        async Task<Bitmap?> CaptureSnapshot() => await modern!.CapturePreview();
         public async void UseModern(bool enabled, int fontSize) {
-            textSize = fontSize;
-            if (!enabled) { if (modern == null) return; modern.Dispose(); modern = null; Relayout(); return; }
+            fontSize = Math.Max(11, Math.Min(24, fontSize));
+            if (messageFont == null || textSize != fontSize) {
+                textSize = fontSize; messageFont?.Dispose();
+                messageFont = new Font(UiFont.Message.FontFamily, fontSize * 72f / 96f, FontStyle.Regular, GraphicsUnit.Point);
+                if (modern == null) { SaveAnchor(); Relayout(); }
+            }
+            if (!enabled) {
+                modernFailed = false; ModernStatus = "";
+                if (modern != null) { RestoreModernAnchor(modern); modern.Dispose(); modern = null; }
+                Relayout(); return;
+            }
+            if (modernFailed) return;
             if (modern != null) { SyncModern(false); return; }
             var view = new ModernTranscript(); modern = view; blocks.Clear();
             view.Action += HandleModernAction;
             view.VisibleMessagesChanged += delegate { VisibleMessagesChanged?.Invoke(); };
+            view.Failed += reason => {
+                if (IsDisposed || !IsHandleCreated) return;
+                BeginInvoke(new Action(() => UseFallback(view, reason)));
+            };
             try {
                 Controls.Add(view); view.BringToFront(); await view.Initialize();
                 if (!IsDisposed && ReferenceEquals(modern, view)) { ModernStatus = "Color emoji and text selection enabled"; SyncModern(true); }
             } catch (Exception ex) {
-                if (IsDisposed || !ReferenceEquals(modern, view)) return; ModernStatus = "Using built-in transcript: " + ex.GetType().Name;
-                view.Dispose(); if (ReferenceEquals(modern, view)) { modern = null; Relayout(); }
+                UseFallback(view, ex.GetType().Name);
             }
+        }
+        void RestoreModernAnchor(ModernTranscript view) {
+            pinned = view.Pinned; anchorId = view.ReadingId;
+            anchorOffset = (int)Math.Round(view.ReadingOffset * DeviceDpi / 96.0);
+        }
+        void UseFallback(ModernTranscript view, string reason) {
+            if (IsDisposed || !ReferenceEquals(modern, view)) return;
+            RestoreModernAnchor(view); modernFailed = true; modern = null;
+            ModernStatus = "Using built-in transcript: " + reason;
+            view.Dispose(); Relayout(); VisibleMessagesChanged?.Invoke();
         }
         public event Action? VisibleMessagesChanged;
         public event Action<ChatMessage, string>? TargetTranslationRequested;
@@ -60,6 +89,7 @@ namespace Chatter.App {
                 messageMenu?.Dispose();
                 translationTargetMenu?.Dispose();
                 translationTargetMessage = null;
+                messageFont?.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -100,6 +130,7 @@ namespace Chatter.App {
         void SyncModernCore(bool stick) {
             if (modern == null) return;
             var avatars = new Dictionary<string, string>();
+            ChatMessage? previous = null;
             var rows = messages.Select(message => {
                 var face = FaceOf(message.Sender); string avatar = "";
                 if (face?.Image != null) {
@@ -122,8 +153,10 @@ namespace Chatter.App {
                     if (avatar.Length > 0) { string key = imageKeys[face.Image]; avatars[key] = avatar; avatar = key; }
                 }
                 translations.TryGetValue(message.Id, out string translated); errors.TryGetValue(message.Id, out string error); Statuses.TryGetValue(message.Id, out string state);
+                bool grouped = Grouped(previous, message); previous = message;
+                bool canTranslate = CanTranslate(message, !string.IsNullOrEmpty(translated) && translated != message.Text, error);
                 return new { id = message.Id, sender = message.Sender, text = message.Text, time = message.Time ?? "", own = message.Outgoing, system = message.System,
-                    action = message.Action, translated, error, state, avatar, supporter = face?.Supporter == true, links = ChatLinks.Find(message.Text, message.Source) };
+                    action = message.Action, translated, error, state, avatar, grouped, canTranslate, translateCaption = string.IsNullOrEmpty(translated) || translated == message.Text ? "Translate" : "Retranslate", supporter = face?.Supporter == true, links = ChatLinks.Find(message.Text, message.Source) };
             }).ToArray();
             modern.UpdateRows(rows, stick, ShowTranslate, textSize, EmptyTitle + "\n" + EmptyBody, avatars);
         }

@@ -33,15 +33,18 @@ namespace Chatter.App {
         SettingsNumber gpuLayers = null!;
         bool downloadActive;
         bool initializing = true;
+        readonly bool firstRunSetup;
         bool downloading { get => downloadActive; set { downloadActive = value; apply.Enabled = !value; } }
         int Px(int v) => (int)Math.Round(v * DeviceDpi / 96.0);
-        public SettingsView(AppPreferences preferences, string channel, Size? initialSize = null) {
+        public SettingsView(AppPreferences preferences, string channel, Size? initialSize = null, Func<Task<string>>? senderCheck = null, bool firstRun = false) {
+            firstRunSetup = firstRun;
             working = preferences.Copy(); Result = working.Copy();
             Name = "SettingsView"; AccessibleName = "Settings"; Font = UiFont.Body; BackColor = Palette.Bg; ForeColor = Palette.Ink;
             Size = initialSize ?? new Size(848, 720);
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
             SuspendLayout();
             Controls.AddRange(new Control[] { title, subtitle, pageTitle, pageDetail, navigation, back, status, apply });
+            if (firstRun) { title.Text = "Welcome to osu-chatter"; subtitle.Text = "Choose your translation provider and languages. Models can be installed here too."; apply.Caption = "Start Chatter"; back.Caption = "Cancel"; }
             back.Click += delegate { BackRequested?.Invoke(); };
             apply.Click += delegate { SaveChanges(); };
             navigation.Chosen += SelectPage;
@@ -107,7 +110,7 @@ namespace Chatter.App {
             Check(app, "Notify about private messages while unfocused", working.Experience.NotifyPrivateMessages, v => working.Experience.NotifyPrivateMessages = v);
             Check(app, "Use modern selectable transcript with color emoji", working.Experience.ModernTranscript, v => working.Experience.ModernTranscript = v);
             Check(app, "Start reading when Chatter opens", working.StartReading, v => working.StartReading = v);
-            Number(app, "Message text size (modern transcript)", 11, 24, working.Experience.MessageFontSize, v => working.Experience.MessageFontSize = v);
+            Number(app, "Message text size", 11, 24, working.Experience.MessageFontSize, v => working.Experience.MessageFontSize = v);
             Note(app, "Ctrl+Tab / Ctrl+Shift+Tab: next / previous conversation\nCtrl+,: Settings · Ctrl+F: search this conversation\nUp in an empty composer: recall the last submitted draft\nWindow placement and maximized state are saved automatically.");
 
             });
@@ -203,6 +206,11 @@ namespace Chatter.App {
             });
             });
             Page("About", about => {
+            if (senderCheck != null) Button(about, "Check sender (no message)", async () => {
+                status.Text = "Checking sender…";
+                try { string result = await senderCheck(); if (!IsDisposed) status.Text = result; }
+                catch (Exception ex) { if (!IsDisposed) status.Text = ex.Message; }
+            });
             Heading(about, "osu-chatter");
             Note(about, "Version " + (typeof(MainForm).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? typeof(MainForm).Assembly.GetName().Version.ToString()) + "\nUnofficial osu!stable companion. Local chat changes never transmit translated incoming messages.\n\nTranslation text is kept in memory. Cloud engines receive the current message and, for chat-completions engines, the context selected above.\n\nSettings: " + PreferencesStore.DefaultPath);
             bool inspecting = false;

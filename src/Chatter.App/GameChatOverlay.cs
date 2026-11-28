@@ -15,6 +15,7 @@ namespace Chatter.App {
         readonly PillButton lockButton = new PillButton { Dock = DockStyle.Right, Width = 88, Caption = "Unlock" };
         readonly PillButton replyButton = new PillButton { Dock = DockStyle.Right, Width = 74, Caption = "Reply" };
         readonly TranscriptView transcript = new TranscriptView { Dock = DockStyle.Fill, ShowTranslate = false };
+        readonly Panel header = new Panel { Dock = DockStyle.Top, BackColor = Palette.Elevated };
         ExperienceOptions options = new ExperienceOptions();
         int processId;
         bool canReply, newConversation, interactive, placing, moving;
@@ -31,7 +32,7 @@ namespace Chatter.App {
             Text = "osu-chatter overlay"; BackColor = Palette.Sidebar; FormBorderStyle = FormBorderStyle.None; AutoScaleMode = AutoScaleMode.Dpi;
             ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual; Padding = new Padding(1);
             MinimumSize = new Size(320, 220);
-            var header = new Panel { Dock = DockStyle.Top, Height = 38, BackColor = Palette.Elevated };
+            AutoScaleDimensions = new SizeF(96, 96);
             header.Controls.Add(heading); header.Controls.Add(replyButton); header.Controls.Add(lockButton);
             Controls.Add(transcript); Controls.Add(header);
             header.MouseDown += DragHeader; heading.MouseDown += DragHeader;
@@ -39,6 +40,11 @@ namespace Chatter.App {
             replyButton.Click += delegate { if (canReply && TryGetGameBounds(out var bounds, out _)) ReplyRequested?.Invoke(bounds); };
             transcript.VisibleMessagesChanged += delegate { VisibleMessagesChanged?.Invoke(); };
             watch.Tick += delegate { Place(); };
+        }
+        protected override void OnLayout(LayoutEventArgs e) {
+            base.OnLayout(e); if (header == null) return;
+            header.Height = PaintKit.Px(this, 38); lockButton.Width = PaintKit.Px(this, 88); replyButton.Width = PaintKit.Px(this, 74);
+            heading.Padding = new Padding(PaintKit.Px(this, 12), 0, 0, 0);
         }
         public void Configure(ExperienceOptions value) {
             options = value.Copy(); Opacity = options.OverlayOpacity / 100.0; SetInteractive(options.OverlayInteractive);

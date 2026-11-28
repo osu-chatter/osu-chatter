@@ -69,6 +69,11 @@ namespace Chatter.Tests {
                     for(int i=0;i<200;i++) messages.Add(new Chatter.ChatMessage("m"+i,"Fixture","Message "+i+" with a link https://osu.ppy.sh/ and readable text.","12:30:00",false,false));
                     var translated=new Dictionary<string,string>(); var errors=new Dictionary<string,string>();
                     host.SetMessages(messages,translated,errors,true); await Wait("document.querySelectorAll('article').length","200");
+                    Check(await Eval("document.querySelector('[data-id=m1]').classList.contains('grouped') && document.querySelector('[data-id=m1] .sender').hidden") == "true", "Modern consecutive sender was not grouped");
+                    host.AllowUpgrade = true; translated["m11"] = "automatic result"; host.SetMessages(messages,translated,errors,false);
+                    await Wait("document.querySelector('[data-id=m11] .translate').hidden", "false");
+                    host.ManualTranslations.Add("m11"); host.SetMessages(messages,translated,errors,false);
+                    await Wait("document.querySelector('[data-id=m11] .translate').hidden", "true");
                     await Eval("log.scrollTop=1000;window.savedAnchor=anchor();window.updateCount=0;window.originalUpdate=window.update;window.update=d=>{updateCount++;originalUpdate(d)}");
                     translated["m0"]=new string('x',600); host.SetMessages(messages,translated,errors,false);
                     await Wait("document.querySelector('[data-id=m0] .translation').textContent.length","600");
@@ -78,9 +83,9 @@ namespace Chatter.Tests {
                     await Wait("document.querySelector('[data-id=m10] .state').textContent","\"Queued\"");
                     host.Statuses["m10"]="Translating"; host.SetMessages(messages,translated,errors,false);
                     await Wait("document.querySelector('[data-id=m10] .state').textContent","\"Translating\"");
-                    await Eval("window.savedAnchor=anchor()"); form.Width+=100;
+                    await Eval("log.scrollTop=rows.get(anchor().id).offsetTop+5;log.dispatchEvent(new Event('scroll'));window.savedAnchor=anchor()"); form.Width+=100;
                     await Task.Delay(150);
-                    Check(await Eval("anchor().id===savedAnchor.id && Math.abs(anchor().offset-savedAnchor.offset)<2")=="true","resizing moved the reading position");
+                    Check(await Eval("anchor().id===savedAnchor.id && Math.abs(anchor().offset-savedAnchor.offset)<2")=="true","resizing moved the reading position: " + await Eval("JSON.stringify({saved:savedAnchor,current:anchor(),readingAnchor,scroll:log.scrollTop,pinned})"));
                     host.Visible=false; host.Height-=20; await Task.Delay(100); host.Visible=true; await Task.Delay(150);
                     Check(await Eval("anchor().id===savedAnchor.id && Math.abs(anchor().offset-savedAnchor.offset)<2")=="true","hiding chat for settings moved the reading position");
                     await Eval("window.savedAnchor=anchor();window.bodyKept=document.querySelector('[data-id=m10] .body')");

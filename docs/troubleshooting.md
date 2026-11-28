@@ -8,7 +8,7 @@ If reading was paused, click **Resume**. If the problem started after an osu! up
 
 ## The chat view is missing or looks different
 
-The modern chat view needs Microsoft Edge WebView2 Runtime. Install that runtime or use the built-in renderer under **Settings → Application**.
+The modern message history needs Microsoft Edge WebView2 Runtime; the rest of the interface uses Windows Forms. If WebView2 is missing or its process stops, Chatter keeps the retained history visible with its built-in renderer. Install the runtime if needed. To retry WebView2, quit Chatter completely and start it again. You can also turn off **Use modern selectable transcript with color emoji** under **Settings → Application**, click **Save changes**, then turn it on and save again.
 
 For text size, use **Message text size** in the same section. Click **Jump to latest** if the view is staying on older messages after you scrolled up.
 

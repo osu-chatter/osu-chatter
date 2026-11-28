@@ -19,6 +19,8 @@ namespace Chatter.App {
         bool quitting;
         public void EnableReleasePreview() { Text = "osu-chatter · release preview"; transcript.UseModern(true, preferences.Experience.MessageFontSize); }
         internal string TranscriptState => transcript.ModernStatus;
+        internal Rectangle TranscriptBounds => transcript.Bounds;
+        internal System.Threading.Tasks.Task<Bitmap?> CaptureTranscript() => transcript.CaptureModernPreview();
         static string TranslationSettingsKey(AppPreferences value) {
             var request = new TranslationRequest { Text = "settings", Source = "en", Target = "pl" };
             value.ApplyProvider(request, false);
@@ -47,6 +49,7 @@ namespace Chatter.App {
             if (preferences.Endpoint == ChatRules.LocalTranslator) text += " · CPU (lightweight)";
             else if (preferences.Endpoint == Translator.LocalModel) text += " · " + service.AccelerationStatus(preferences.Experience);
             if (preferences.Experience.NativeCommands) text += " · " + (commandsReady ? "/t ready" : !reading ? "/t paused" : snapshot?.MenuOrLobby == false ? "/t requires menus or lobby" : commandError.Length > 0 ? "/t unavailable" : "/t connecting");
+            if (transcript.ModernStatus.StartsWith("Using built-in", StringComparison.Ordinal)) text += " · Built-in chat (WebView2 unavailable)";
             if (translationProgress.Text != text) translationProgress.Text = text;
         }
         void RequestManual(ChatChannel channel, ChatMessage message, string target = "") {
@@ -60,7 +63,7 @@ namespace Chatter.App {
             settingsOpen = true;
             LayoutChrome();
             SettingsView view;
-            try { view = new SettingsView(preferences, selected, new Size(Math.Max(1, ClientSize.Width - Px(252)), ClientSize.Height)) { Visible = false }; }
+            try { view = new SettingsView(preferences, selected, new Size(Math.Max(1, ClientSize.Width - Px(252)), ClientSize.Height), CheckSender) { Visible = false }; }
             catch { settingsOpen = false; LayoutChrome(); throw; }
             settingsView = view;
             view.BackRequested += delegate { CloseEmbeddedSettings(); };

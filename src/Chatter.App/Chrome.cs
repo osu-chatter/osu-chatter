@@ -43,6 +43,7 @@ namespace Chatter.App {
     }
 
     static class PaintKit {
+        public static int Px(Control control, int value) => (int)Math.Round(value * control.DeviceDpi / 96.0);
         // Flush the whole native child-window tree after a scene change. Updating
         // just the parent leaves queued Label/TextBox paints and copied HWND bits.
         public static void Redraw(Control control) {
@@ -107,6 +108,7 @@ namespace Chatter.App {
     }
 
     sealed class PillButton : Control {
+        int Px(int value) => PaintKit.Px(this, value);
         bool hover;
         bool filled;
         string caption = "";
@@ -124,6 +126,16 @@ namespace Chatter.App {
             Size = new Size(88, 34);
             Font = UiFont.BodyStrong;
             BackColor = Palette.Bg;
+            AccessibleRole = AccessibleRole.PushButton;
+        }
+
+        protected override AccessibleObject CreateAccessibilityInstance() => new ButtonAccessibility(this);
+        sealed class ButtonAccessibility : ControlAccessibleObject {
+            readonly PillButton owner;
+            public ButtonAccessibility(PillButton owner) : base(owner) { this.owner = owner; }
+            public override string Name { get => owner.AccessibleName ?? owner.Caption; set => owner.AccessibleName = value; }
+            public override string DefaultAction => "Press";
+            public override void DoDefaultAction() { if (owner.Enabled) owner.OnClick(EventArgs.Empty); }
         }
 
         protected override void OnPaint(PaintEventArgs e) {
@@ -134,13 +146,13 @@ namespace Chatter.App {
             PaintKit.FillRound(e.Graphics, rect, Height / 2, fill);
             if (!Filled) PaintKit.StrokeRound(e.Graphics, rect, Height / 2, Palette.Line);
             var textRect = rect;
-            if (OpensMenu) textRect.Width = Math.Max(0, textRect.Width - 14);
+            if (OpensMenu) textRect.Width = Math.Max(0, textRect.Width - Px(14));
             TextRenderer.DrawText(e.Graphics, caption, Font, textRect, text, PaintKit.Single | TextFormatFlags.HorizontalCenter);
             if (!OpensMenu) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using (var pen = new Pen(text, 1.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) {
-                int x = Width - 15, y = Height / 2;
-                e.Graphics.DrawLines(pen, new[] { new Point(x - 3, y - 2), new Point(x, y + 1), new Point(x + 3, y - 2) });
+                int x = Width - Px(15), y = Height / 2;
+                e.Graphics.DrawLines(pen, new[] { new Point(x - Px(3), y - Px(2)), new Point(x, y + Px(1)), new Point(x + Px(3), y - Px(2)) });
             }
         }
 
@@ -151,13 +163,14 @@ namespace Chatter.App {
     }
 
     sealed class SwitchBox : Control {
+        int Px(int value) => PaintKit.Px(this, value);
         bool on;
         bool hover;
         public event EventHandler? Toggled;
 
         public bool On {
             get { return on; }
-            set { if (on == value) return; on = value; Invalidate(); }
+            set { if (on == value) return; on = value; Invalidate(); if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.StateChange, -1); }
         }
 
         public SwitchBox() {
@@ -165,21 +178,30 @@ namespace Chatter.App {
             Cursor = Cursors.Hand;
             Size = new Size(40, 22);
             BackColor = Palette.Bg;
+            AccessibleRole = AccessibleRole.CheckButton;
+        }
+        protected override AccessibleObject CreateAccessibilityInstance() => new SwitchAccessibility(this);
+        sealed class SwitchAccessibility : ControlAccessibleObject {
+            readonly SwitchBox owner;
+            public SwitchAccessibility(SwitchBox owner) : base(owner) { this.owner = owner; }
+            public override AccessibleStates State => base.State | (owner.On ? AccessibleStates.Checked : AccessibleStates.None);
+            public override string DefaultAction => "Toggle";
+            public override void DoDefaultAction() { if (owner.Enabled) owner.OnClick(EventArgs.Empty); }
         }
 
         protected override void OnPaint(PaintEventArgs e) {
             PaintKit.ClearBehind(e.Graphics, this);
-            var rect = new Rectangle(0, 2, 38, 18);
-            PaintKit.FillRound(e.Graphics, rect, 9, on ? Palette.Accent : (hover ? Color.FromArgb(55, 60, 72) : Palette.Field));
-            int knob = on ? 20 : 2;
+            var rect = new Rectangle(0, Px(2), Px(38), Px(18));
+            PaintKit.FillRound(e.Graphics, rect, Px(9), on ? Palette.Accent : (hover ? Color.FromArgb(55, 60, 72) : Palette.Field));
+            int knob = on ? Px(20) : Px(2);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using (var brush = new SolidBrush(Color.White))
-                e.Graphics.FillEllipse(brush, knob, 4, 14, 14);
+                e.Graphics.FillEllipse(brush, knob, Px(4), Px(14), Px(14));
         }
 
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
-        protected override void OnClick(EventArgs e) { on = !on; Invalidate(); if (Toggled != null) Toggled(this, EventArgs.Empty); base.OnClick(e); }
+        protected override void OnClick(EventArgs e) { On = !On; if (Toggled != null) Toggled(this, EventArgs.Empty); base.OnClick(e); }
         protected override void OnKeyDown(KeyEventArgs e) { if (Enabled && (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter)) { OnClick(EventArgs.Empty); e.Handled = e.SuppressKeyPress = true; } else base.OnKeyDown(e); }
     }
 
@@ -249,6 +271,7 @@ namespace Chatter.App {
     }
 
     sealed class LineField : Panel {
+        int Px(int value) => PaintKit.Px(this, value);
         public readonly TextBox Input = new WordTextBox();
 
         public LineField() {
@@ -260,11 +283,13 @@ namespace Chatter.App {
             Input.ForeColor = Palette.Ink;
             Input.Font = UiFont.Message;
             Controls.Add(Input);
+            Input.HandleCreated += delegate { Cue(cue); };
         }
 
+        string cue = "";
         public void Cue(string text) {
-            if (!Input.IsHandleCreated) return;
-            SendMessage(Input.Handle, 0x1501, (IntPtr)1, text ?? "");
+            cue = text ?? "";
+            if (Input.IsHandleCreated) SendMessage(Input.Handle, 0x1501, (IntPtr)1, cue);
         }
 
         protected override void OnHandleCreated(EventArgs e) {
@@ -278,15 +303,15 @@ namespace Chatter.App {
         }
 
         void Place() {
-            int y = Math.Max(8, (Height - Input.PreferredHeight) / 2);
-            Input.SetBounds(14, y, Math.Max(20, Width - 28), Input.PreferredHeight);
+            int y = Math.Max(Px(4), (Height - Input.PreferredHeight) / 2);
+            Input.SetBounds(Px(14), y, Math.Max(1, Width - Px(28)), Input.PreferredHeight);
         }
 
         protected override void OnPaint(PaintEventArgs e) {
             PaintKit.ClearBehind(e.Graphics, this);
             var rect = new Rectangle(0, 0, Width - 1, Height - 1);
-            PaintKit.FillRound(e.Graphics, rect, 10, Palette.Field);
-            PaintKit.StrokeRound(e.Graphics, rect, 10, Palette.Line);
+            PaintKit.FillRound(e.Graphics, rect, Px(10), Palette.Field);
+            PaintKit.StrokeRound(e.Graphics, rect, Px(10), Palette.Line);
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
@@ -294,6 +319,7 @@ namespace Chatter.App {
     }
 
     sealed class ConversationHeader : Control {
+        int Px(int value) => PaintKit.Px(this, value);
         public string TitleText = "chatter";
         public string Subtitle = "";
         public string Pill = "";
@@ -308,13 +334,13 @@ namespace Chatter.App {
         protected override void OnPaint(PaintEventArgs e) {
             var g = e.Graphics;
             g.Clear(Palette.Bg);
-            TextRenderer.DrawText(g, TitleText, UiFont.Title, new Rectangle(24, 14, Width - 140, 28), Palette.Ink, PaintKit.Single);
+            TextRenderer.DrawText(g, TitleText, UiFont.Title, new Rectangle(Px(24), Px(14), Math.Max(1, Width - Px(140)), Px(28)), Palette.Ink, PaintKit.Single);
             if (!string.IsNullOrEmpty(Subtitle))
-                TextRenderer.DrawText(g, Subtitle, UiFont.Small, new Rectangle(24, 42, Width - 140, 18), Palette.Muted, PaintKit.Single);
+                TextRenderer.DrawText(g, Subtitle, UiFont.Small, new Rectangle(Px(24), Px(42), Math.Max(1, Width - Px(140)), Px(18)), Palette.Muted, PaintKit.Single);
             if (!string.IsNullOrEmpty(Pill)) {
-                var size = TextRenderer.MeasureText(g, Pill, UiFont.Small, new Size(120, 18), PaintKit.Single);
-                var pill = new Rectangle(Width - size.Width - 36, 24, size.Width + 16, 22);
-                PaintKit.FillRound(g, pill, 11, Color.FromArgb(28, 32, 40));
+                var size = TextRenderer.MeasureText(g, Pill, UiFont.Small, new Size(Px(120), Px(18)), PaintKit.Single);
+                var pill = new Rectangle(Width - size.Width - Px(36), Px(24), size.Width + Px(16), Px(22));
+                PaintKit.FillRound(g, pill, Px(11), Color.FromArgb(28, 32, 40));
                 TextRenderer.DrawText(g, Pill, UiFont.Small, pill, PillColor, PaintKit.Single | TextFormatFlags.HorizontalCenter);
             }
             using (var pen = new Pen(Palette.Line))
@@ -323,6 +349,7 @@ namespace Chatter.App {
     }
 
     sealed class BannerBar : Control {
+        int Px(int value) => PaintKit.Px(this, value);
         string message = "";
         public event EventHandler? ActionClick;
         public string ActionCaption { get; set; } = "";
@@ -344,12 +371,12 @@ namespace Chatter.App {
 
         protected override void OnPaint(PaintEventArgs e) {
             PaintKit.ClearBehind(e.Graphics, this);
-            var card = new Rectangle(16, 6, Width - 32, Height - 10);
-            PaintKit.FillRound(e.Graphics, card, 8, Danger ? Palette.Banner : Palette.Info);
-            int textWidth = card.Width - (string.IsNullOrEmpty(ActionCaption) ? 24 : 110);
-            TextRenderer.DrawText(e.Graphics, message, UiFont.Small, new Rectangle(card.X + 12, card.Y, textWidth, card.Height), Danger ? Color.FromArgb(254, 205, 211) : Palette.Ink, PaintKit.Single);
+            var card = new Rectangle(Px(16), Px(6), Math.Max(1, Width - Px(32)), Math.Max(1, Height - Px(10)));
+            PaintKit.FillRound(e.Graphics, card, Px(8), Danger ? Palette.Banner : Palette.Info);
+            int textWidth = card.Width - (string.IsNullOrEmpty(ActionCaption) ? Px(24) : Px(110));
+            TextRenderer.DrawText(e.Graphics, message, UiFont.Small, new Rectangle(card.X + Px(12), card.Y, textWidth, card.Height), Danger ? Color.FromArgb(254, 205, 211) : Palette.Ink, PaintKit.Single);
             if (!string.IsNullOrEmpty(ActionCaption))
-                TextRenderer.DrawText(e.Graphics, ActionCaption, UiFont.BodyStrong, new Rectangle(card.Right - 96, card.Y, 84, card.Height), Palette.Ink, PaintKit.Single | TextFormatFlags.Right);
+                TextRenderer.DrawText(e.Graphics, ActionCaption, UiFont.BodyStrong, new Rectangle(card.Right - Px(96), card.Y, Px(84), card.Height), Palette.Ink, PaintKit.Single | TextFormatFlags.Right);
         }
 
         protected override void OnClick(EventArgs e) {

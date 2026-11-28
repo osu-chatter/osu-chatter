@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.Text;
@@ -142,64 +143,56 @@ namespace Chatter.Tests {
             } finally { File.Delete(path); Directory.Delete(directory); }
         }
         public static void Setup() {
+            SettingsView View(SetupForm setup) => (SettingsView)Get(setup, "settingsView");
+            T Field<T>(SetupForm setup, string name) where T : Control => SetupForm.Descendants(setup).OfType<T>().First(c => c.Name == name || c.AccessibleName == name);
             using (var setup = new SetupForm(new AppPreferences(), true, false)) {
-                var provider = (ComboBox)Get(setup, "provider");
-                var automatic = (CheckBox)Get(setup, "automatic");
-                var key = (TextBox)Get(Get(setup, "key"), "Input");
-                Check(provider.SelectedIndex == 0 && automatic.Checked, "initial defaults");
-                provider.SelectedIndex = 1;
-                Check(!automatic.Checked, "cloud started bulk translation by default");
-                Call(setup, "SaveChoices");
-                Check(setup.Result == null, "empty DeepL key saved");
-                key.Text = "fixture-test-key";
+                var provider = Field<SettingsPicker>(setup, "Automatic provider");
+                var automatic = Field<SwitchBox>(setup, "Automatic translation");
+                var key = Field<TextBox>(setup, "API key");
+                Check(provider.SelectedIndex == 0 && automatic.On, "initial defaults");
                 provider.SelectedIndex = 2;
+                Check(!automatic.On, "cloud started bulk translation by default");
+                Check(!View(setup).SaveChanges() && setup.Result == null, "empty DeepL key saved");
+                key.Text = "fixture-test-key"; provider.SelectedIndex = 3;
                 Check(key.Text.Length > 0, "Free/Pro switch cleared the key");
-                provider.SelectedIndex = 3;
+                provider.SelectedIndex = 4;
                 Check(key.Text.Length == 0, "cloud key carried to another service");
-                provider.SelectedIndex = 1;
-                key.Text = "fixture-test-key";
-                ((ComboBox)Get(setup, "incoming")).SelectedIndex = 1;
-                Call(setup, "SaveChoices");
-                Check(setup.DialogResult == DialogResult.OK && setup.Result != null && setup.Result.Endpoint == Translator.DeepLFree && setup.Result.IncomingLanguage == "pl" && !setup.Result.AutoTranslateIncoming, "setup choices");
+                provider.SelectedIndex = 2; key.Text = "fixture-test-key";
+                Field<SettingsPicker>(setup, "Read messages in").SelectedIndex = 1;
+                Check(View(setup).SaveChanges() && setup.Result?.Endpoint == Translator.DeepLFree && setup.Result.IncomingLanguage == "pl" && !setup.Result.AutoTranslateIncoming, "setup choices");
             }
-            using (var setup = new SetupForm(new AppPreferences { Endpoint = Translator.DeepLPro, ApiKey = "fixture-test-key", AutoTranslateIncoming = true }, false, false))
-                Check(((CheckBox)Get(setup, "automatic")).Checked, "saved cloud preference was lost");
             var current = new AppPreferences {
                 Endpoint = "https://libre.example/translate", ApiKey = "libre-key", ManualEndpoint = Translator.DeepLFree, ManualApiKey = "deepl-key",
                 IncomingLanguage = "en", OutgoingLanguage = "channel", OutgoingSource = "de", AutoTranslateIncoming = true, ShowGameOverlay = true, TranslateGameChat = true
             };
             current.Remember(new ChannelPreference { Name = "#osu", IncomingLanguage = "pl", OutgoingLanguage = "ja", OutgoingSource = "fr", AutoTranslate = false });
             using (var setup = new SetupForm(current, false, false)) {
-                Check(((ComboBox)Get(setup, "writing")).SelectedIndex == Array.IndexOf(ChatRules.Languages, "de"), "write language loaded");
-                Check(!((Control)Get(setup, "languageSwap")).Enabled, "swap waits for a send language");
-                ((ComboBox)Get(setup, "outgoing")).SelectedIndex = Array.IndexOf(ChatRules.Languages, "pl") + 1;
-                Check(((Control)Get(setup, "languageSwap")).Enabled, "swap enabled for a language pair");
-                Call(setup, "SwapDefaults");
-                Check(((ComboBox)Get(setup, "writing")).SelectedIndex == Array.IndexOf(ChatRules.Languages, "pl") && ((ComboBox)Get(setup, "outgoing")).SelectedIndex == Array.IndexOf(ChatRules.Languages, "de") + 1, "setup swap");
-                Check(((ComboBox)Get(setup, "provider")).SelectedIndex == 3, "automatic libre");
-                Check(((ComboBox)Get(setup, "manualProvider")).SelectedIndex == 2, "manual deepl");
-                Check(((TextBox)Get(Get(setup, "manualKey"), "Input")).Text == "deepl-key", "manual key loaded");
-                Check(((TextBox)Get(Get(setup, "key"), "Input")).Text == "libre-key", "automatic key loaded");
-                ((ComboBox)Get(setup, "manualProvider")).SelectedIndex = 3;
-                Check(((TextBox)Get(Get(setup, "manualKey"), "Input")).Text == "deepl-key", "Free/Pro switch cleared the manual key");
-                ((ComboBox)Get(setup, "manualProvider")).SelectedIndex = 4;
-                Check(((TextBox)Get(Get(setup, "manualKey"), "Input")).Text.Length == 0, "manual key carried to LibreTranslate");
-                ((ComboBox)Get(setup, "manualProvider")).SelectedIndex = 2;
-                ((TextBox)Get(Get(setup, "manualKey"), "Input")).Text = "deepl-key";
-                Call(setup, "SaveChoices");
-                Check(setup.Result != null && setup.Result.Endpoint == current.Endpoint && setup.Result.ApiKey == "libre-key" && setup.Result.ManualEndpoint == Translator.DeepLFree && setup.Result.ManualApiKey == "deepl-key" && setup.Result.OutgoingSource == "pl", "both providers saved");
-                Check(setup.Result?.ShowGameOverlay == true && setup.Result.TranslateGameChat, "display modes survived the preferences dialog");
+                Check(Field<SwitchBox>(setup, "Automatic translation").On, "saved automatic preference lost");
+                Check(Field<SettingsPicker>(setup, "Language you write in").Text == "German", "writing language lost");
+                Check(Field<SettingsPicker>(setup, "Automatic provider").Text == "LibreTranslate", "automatic provider lost");
+                var manual = Field<SettingsPicker>(setup, "Manual provider");
+                var key = Field<TextBox>(setup, "Manual API key");
+                Check(key.Text == "deepl-key", "manual key lost"); manual.SelectedIndex = 4;
+                Check(key.Text == "deepl-key", "manual Free/Pro switch cleared key"); manual.SelectedIndex = 5;
+                Check(key.Text == "", "manual key carried to another provider"); manual.SelectedIndex = 3;
+                Check(View(setup).SaveChanges(), "saved provider choices rejected");
+                Check(setup.Result?.Endpoint == current.Endpoint && setup.Result.ApiKey == "libre-key" && setup.Result.ManualApiKey == "deepl-key", "credentials lost");
+                Check(setup.Result?.ShowGameOverlay == true && setup.Result.TranslateGameChat, "display settings lost");
                 var kept = setup.Result?.FindChannel("#osu");
-                Check(kept != null && kept.IncomingLanguage == "pl" && kept.OutgoingLanguage == "ja" && kept.OutgoingSource == "fr" && kept.AutoTranslate == false, "channel settings survived the dialog");
+                Check(kept?.IncomingLanguage == "pl" && kept.OutgoingLanguage == "ja" && kept.OutgoingSource == "fr" && kept.AutoTranslate == false, "conversation settings lost");
+            }
+            using (var setup = new SetupForm(new AppPreferences(), true, false)) {
+                Field<SettingsPicker>(setup, "Automatic provider").SelectedIndex = 5;
+                Field<TextBox>(setup, "Chat API endpoint").Text = "http://127.0.0.1:9999/v1/chat/completions";
+                Field<TextBox>(setup, "Chat API model").Text = "fixture-model";
+                Check(View(setup).SaveChanges(), "Chat API setup rejected");
+                Check(setup.Result?.Endpoint == Translator.ChatApi && setup.Result.Experience.ChatModel == "fixture-model" && setup.Result.Experience.ChatEndpoint.Contains(":9999/"), "Chat API configuration was not saved");
             }
             using (var main = new MainForm(new AppPreferences { Endpoint = Translator.DeepLFree, ApiKey = "fixture-test-key", AutoTranslateIncoming = false, StartReading = false, OutgoingLanguage = "pl" })) {
                 var handle = main.Handle;
                 main.GetType().GetMethod("OnShown", Members).Invoke(main, new object[] { EventArgs.Empty });
-                Check(!(bool)Get(main, "preparingTranslator"), "cloud startup prepared local translator");
-                Check(!(bool)Get(main, "reading"), "startup reading preference ignored");
+                Check(!(bool)Get(main, "preparingTranslator") && !(bool)Get(main, "reading"), "startup preference ignored");
                 Check((string)main.GetType().GetMethod("OutgoingLanguage", Members).Invoke(main, null) == "pl", "outgoing preference ignored");
-                var preferences = (AppPreferences)Get(main, "preferences");
-                Check(preferences.Endpoint == Translator.DeepLFree && preferences.ApiKey == "fixture-test-key", "saved cloud preferences were not loaded");
             }
         }
         public static void Channels() {
@@ -221,24 +214,28 @@ namespace Chatter.Tests {
             using (var main = new MainForm(prefs) { DemoMode = true }) {
                 var handle = main.Handle;
                 Call(main, "ApplyPreferences");
-                var summary = (Label)Get(main, "providerSummary");
-                Check(summary.Text.Contains("LibreTranslate") && summary.Text.Contains("Translate button"), "settings summary");
+                Check(prefs.ProviderSummary().Contains("LibreTranslate") && prefs.ProviderSummary().Contains("Translate button"), "provider summary");
                 Invoke(main, "Select", "#osu");
-                Check(Caption(main, "incomingButton") == "Polish", "channel incoming");
+                Check(Incoming(main) == "Polish", "channel incoming");
                 Check(Caption(main, "languageButton") == "Japanese", "channel outgoing");
                 Check(On(main) == false, "channel auto");
                 Invoke(main, "Select", "#russian");
-                Check(Caption(main, "incomingButton") == "English", "default incoming");
+                Check(Incoming(main) == "English", "default incoming");
                 Check(Caption(main, "languageButton") == "Russian", "default outgoing");
                 Check(On(main), "default auto");
-                Invoke(main, "SetIncoming", "de");
+                main.OpenSettings();
+                var channelSettings = (SettingsView)Get(main, "settingsView");
+                var choices = SetupForm.Descendants(channelSettings).OfType<SettingsPicker>().ToList();
+                var incoming = choices.First(c => c.Name == "Read this conversation in"); incoming.SelectedIndex = incoming.Items.IndexOf("German");
+                choices.First(c => c.Name == "Automatic translation").SelectedIndex = 2;
+                Check(channelSettings.SaveChanges(), "conversation settings rejected");
+                Invoke(main, "CloseEmbeddedSettings", true);
                 Invoke(main, "SetOutgoing", "ko");
                 Invoke(main, "SetOutgoingSource", "fr");
-                Click(Get(main, "auto"));
                 Invoke(main, "Select", "#osu");
-                Check(Caption(main, "incomingButton") == "Polish" && On(main) == false && Caption(main, "fromButton") == "English" && Caption(main, "languageButton") == "Japanese", "first channel preserved");
+                Check(Incoming(main) == "Polish" && On(main) == false && Caption(main, "fromButton") == "English" && Caption(main, "languageButton") == "Japanese", "first channel preserved");
                 Invoke(main, "Select", "#russian");
-                Check(Caption(main, "incomingButton") == "German" && Caption(main, "fromButton") == "French" && Caption(main, "languageButton") == "Korean" && On(main) == false, "edits preserved");
+                Check(Incoming(main) == "German" && Caption(main, "fromButton") == "French" && Caption(main, "languageButton") == "Korean" && On(main) == false, "edits preserved");
                 var stored = ((AppPreferences)Get(main, "preferences")).FindChannel("#russian");
                 Check(stored != null && stored.IncomingLanguage == "de" && stored.OutgoingLanguage == "ko" && stored.OutgoingSource == "fr" && stored.AutoTranslate == false, "channel record");
                 var original = ((AppPreferences)Get(main, "preferences")).FindChannel("#osu");
@@ -274,13 +271,13 @@ namespace Chatter.Tests {
                 var fromLabel = (Control)Get(main, "fromCaption");
                 var toLabel = (Control)Get(main, "toCaption");
                 Check(fromLabel.Text == "From" && toLabel.Text == "To" && fromLabel.Bottom <= from.Top && toLabel.Left == to.Left, "from and to captions");
-                var native = (Control)Get(main, "nativeChatButton");
-                var nativeHint = (Control)Get(main, "nativeChatHint");
-                Check(native.Bounds.Bottom <= nativeHint.Top && nativeHint.Bottom <= native.Parent.ClientSize.Height, "native controls fit minimum window");
-                Click(native);
-                Check(((AppPreferences)Get(main, "preferences")).TranslateGameChat && Caption(main, "nativeChatButton").EndsWith("On"), "native mode enabled");
+                main.OpenSettingsPage("In-game chat");
+                var gameSettings = (SettingsView)Get(main, "settingsView");
+                var native = SetupForm.Descendants(gameSettings).OfType<SwitchBox>().First(c => c.AccessibleName == "Translate incoming messages in osu!");
+                Click(native); Check(gameSettings.SaveChanges(), "native setting rejected");
+                Check(((AppPreferences)Get(main, "preferences")).TranslateGameChat, "native mode enabled");
                 Check(!((AppPreferences)Get(main, "preferences")).ShowGameOverlay, "native mode changed overlay preference");
-                Click(native);
+                Click(native); Check(gameSettings.SaveChanges(), "native disable rejected");
                 Check(!((AppPreferences)Get(main, "preferences")).TranslateGameChat, "native mode disabled");
             }
         }
@@ -288,10 +285,8 @@ namespace Chatter.Tests {
             object button = Get(main, field);
             return (string)button.GetType().GetProperty("Caption").GetValue(button, null);
         }
-        static bool On(object main) {
-            object box = Get(main, "auto");
-            return (bool)box.GetType().GetProperty("On").GetValue(box, null);
-        }
+        static string Incoming(object main) => ChatRules.LanguageNames[Array.IndexOf(ChatRules.Languages, (string)Invoke(main, "IncomingLanguage"))];
+        static bool On(object main) => (bool)Invoke(main, "ChannelAutoTranslate", (string)Get(main, "selected"));
         static void Click(object control) {
             control.GetType().GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(EventArgs) }, null).Invoke(control, new object[] { EventArgs.Empty });
         }

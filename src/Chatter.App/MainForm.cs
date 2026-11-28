@@ -10,8 +10,6 @@ namespace Chatter.App {
     public sealed partial class MainForm : Form {
         readonly ChatService service = new ChatService();
         AppPreferences preferences;
-        readonly PillButton preferencesButton = new PillButton { Caption = "Translation preferences…" };
-        readonly Label providerSummary = new Label { ForeColor = Palette.Muted, Font = UiFont.Body, BackColor = Palette.Sidebar };
         readonly Dictionary<string, string> drafts = new Dictionary<string, string>();
         readonly Dictionary<string, string> translations = new Dictionary<string, string>();
         readonly Dictionary<string, string> translationErrors = new Dictionary<string, string>();
@@ -31,22 +29,14 @@ namespace Chatter.App {
         readonly Label fromCaption = LanguageCaption("From");
         readonly Label toCaption = LanguageCaption("To");
         readonly ToolTip tips = new ToolTip();
+        readonly LanguageMenu languageMenu = new LanguageMenu();
         readonly Label preview = new Label();
         readonly Panel composer = new Panel();
-        readonly Panel settings = new Panel();
-        readonly PillButton incomingButton = new PillButton { Caption = "English" };
-        readonly SwitchBox auto = new SwitchBox();
-        readonly PillButton check = new PillButton { Caption = "Check sender" };
-        readonly PillButton overlayButton = new PillButton { Caption = "Game overlay: Off" };
-        readonly PillButton nativeChatButton = new PillButton { Caption = "In-game translation: Off" };
-        readonly Label nativeChatHint = new Label { ForeColor = Palette.Muted, Font = UiFont.Small, BackColor = Palette.Sidebar,
-            Text = "Uses this conversation's language and auto-translate setting. Originals stay in Chatter." };
         bool nativeUpdating, nativeWasActive;
         string nativeError = "";
         DateTime nativeUpdateAt = DateTime.MinValue;
         readonly PillButton pause = new PillButton { Caption = "Pause" };
         readonly PillButton settingsButton = new PillButton { Caption = "Settings" };
-        readonly PillButton closeSettings = new PillButton { Caption = "Close" };
 
         ChatSnapshot? snapshot;
         Dictionary<string, int> unread = new Dictionary<string, int>();
@@ -63,7 +53,6 @@ namespace Chatter.App {
         bool translating;
         bool translatorOffline;
         bool preparingTranslator;
-        bool editingPreferences;
         string translatorStatus = "";
         bool settingsOpen;
         int pollGeneration;
@@ -75,6 +64,8 @@ namespace Chatter.App {
         GameReplyForm? gameReply;
 
         public bool DemoMode { get; set; }
+        internal bool CaptureMode { get; set; }
+        protected override bool ShowWithoutActivation => CaptureMode;
 
         public MainForm() : this(new AppPreferences()) { }
 
@@ -146,7 +137,7 @@ namespace Chatter.App {
             service.Dispose();
             profiles.Dispose();
             transcript.UseModern(false, preferences.Experience.MessageFontSize);
-            tips.Dispose();
+            tips.Dispose(); languageMenu.Dispose();
             base.OnFormClosed(e);
         }
 
@@ -223,46 +214,6 @@ namespace Chatter.App {
             rail.Controls.Add(pause);
             rail.Controls.Add(settingsButton);
 
-            settings.BackColor = Palette.Sidebar;
-            settings.Visible = false;
-            closeSettings.Click += delegate { CloseEmbeddedSettings(); };
-            incomingButton.Click += delegate { PickLanguage(incomingButton, LanguagePick.Incoming); };
-            auto.Toggled += delegate {
-                if (suppress || selected.Length == 0) return;
-                StoreFor(selected, entry => entry.AutoTranslate = auto.On);
-                if (auto.On) {
-                    attempted.ExceptWith(translationErrors.Keys);
-                    translationErrors.Clear();
-                    if (preferences.Endpoint == ChatRules.LocalTranslator) PrepareTranslator();
-                    else ProbeTranslator();
-                }
-            };
-            check.Click += delegate { CheckSender(); };
-            overlayButton.Click += delegate {
-                preferences.ShowGameOverlay = !preferences.ShowGameOverlay;
-                SavePreferences();
-                Render();
-            };
-            settings.Controls.Add(closeSettings);
-            preferencesButton.Click += delegate { OpenPreferences(); };
-            settings.Controls.Add(providerSummary);
-            settings.Controls.Add(preferencesButton);
-            settings.Controls.Add(incomingButton);
-            settings.Controls.Add(auto);
-            settings.Controls.Add(check);
-            settings.Controls.Add(overlayButton);
-            nativeChatButton.Click += delegate {
-                preferences.TranslateGameChat = !preferences.TranslateGameChat;
-                nativeError = "";
-                nativeUpdateAt = DateTime.MinValue;
-                SavePreferences();
-                Render();
-                KickAuto();
-            };
-            settings.Controls.Add(nativeChatButton);
-            settings.Controls.Add(nativeChatHint);
-            settings.Paint += PaintSettings;
-            Controls.Add(settings);
         }
 
         int Px(int value) => (int)Math.Round(value * DeviceDpi / 96.0);
@@ -275,9 +226,6 @@ namespace Chatter.App {
             settingsButton.SetBounds(Px(128), ClientSize.Height - Px(56), Px(108), Px(34));
             int mainX = side;
             int mainW = ClientSize.Width - side;
-            // Retained bindings for conversation controls; settings itself lives in the main content area.
-            settings.Visible = false;
-            settings.SetBounds(0, 0, Px(320), ClientSize.Height); LayoutSettings(Px(320));
             int contentW = mainW;
             if (settingsOpen) {
                 header.Visible = transcript.Visible = composer.Visible = translationProgress.Visible = banner.Visible = false;
@@ -333,29 +281,6 @@ namespace Chatter.App {
         static Label LanguageCaption(string text) => new Label {
             Text = text, AutoSize = false, ForeColor = Palette.Muted, BackColor = Palette.Bg, Font = UiFont.Small, TextAlign = ContentAlignment.BottomLeft
         };
-
-        void LayoutSettings(int width) {
-            closeSettings.SetBounds(width - Px(92), Px(18), Px(76), Px(32));
-            providerSummary.SetBounds(Px(20), Px(96), width - Px(40), Px(56));
-            preferencesButton.SetBounds(Px(20), Px(168), width - Px(40), Px(36));
-            incomingButton.SetBounds(Px(20), Px(262), Px(140), Px(34));
-            auto.SetBounds(Px(20), Px(322), Px(40), Px(22));
-            check.SetBounds(Px(20), Px(424), Px(148), Px(34));
-            overlayButton.SetBounds(Px(20), Px(470), width - Px(40), Px(34));
-            nativeChatButton.SetBounds(Px(20), Px(512), width - Px(40), Px(34));
-            nativeChatHint.SetBounds(Px(20), Px(558), width - Px(40), Px(36));
-        }
-
-        void PaintSettings(object sender, PaintEventArgs e) {
-            var g = e.Graphics;
-            g.Clear(Palette.Sidebar);
-            using (var pen = new Pen(Palette.Line))
-                g.DrawLine(pen, 0, 0, 0, settings.Height);
-            TextRenderer.DrawText(g, "Settings", UiFont.Title, new Rectangle(Px(20), Px(18), Px(180), Px(30)), Palette.Ink, PaintKit.Single);
-            TextRenderer.DrawText(g, "Translate this conversation to", UiFont.Small, new Rectangle(Px(20), Px(240), settings.Width - Px(40), Px(18)), Palette.Muted, PaintKit.Single);
-            TextRenderer.DrawText(g, "Auto-translate this conversation", UiFont.Body, new Rectangle(Px(68), Px(320), settings.Width - Px(88), Px(24)), Palette.Ink, PaintKit.Single);
-            TextRenderer.DrawText(g, "Preview never sends. Send runs once, and only from a menu or lobby.", UiFont.Small, new Rectangle(Px(20), Px(360), settings.Width - Px(40), Px(48)), Palette.Faint, PaintKit.Wrap);
-        }
 
         void StartPoll() {
             int generation = ++pollGeneration;
@@ -551,7 +476,6 @@ namespace Chatter.App {
         }
 
         void UpdateNativeChat() {
-            nativeChatButton.Caption = preferences.TranslateGameChat ? "In-game translation: On" : "In-game translation: Off";
             if (DemoMode || nativeUpdating) return;
             ChatChannel? channel = GameSelectedChannel();
             ChatSnapshot? observation = snapshot;
@@ -585,7 +509,6 @@ namespace Chatter.App {
         bool ChannelAutoTranslate(string name) => preferences.FindChannel(name)?.AutoTranslate ?? preferences.AutoTranslateIncoming;
 
         void UpdateGameOverlay() {
-            overlayButton.Caption = preferences.ShowGameOverlay ? "Game overlay: On" : "Game overlay: Off";
             if (DemoMode || !preferences.ShowGameOverlay) {
                 gameOverlay?.Dispose();
                 gameOverlay = null;
@@ -689,12 +612,8 @@ namespace Chatter.App {
             if (previewTooLong) characterCount.Text = "Translation exceeds 400 characters · shorten the draft before sending";
             send.Enabled = !previewTooLong && !busy && !waiting && channel != null && hasDraft && live && preferences.Endpoint.Length > 0;
             previewButton.Enabled = !busy && !waiting && hasDraft && preferences.Endpoint.Length > 0;
-            check.Enabled = !busy && channel != null && live;
-            preferencesButton.Enabled = !busy && !preparingTranslator;
             draft.Input.Enabled = channel != null;
             bool ready = selected.Length > 0;
-            incomingButton.Enabled = ready;
-            auto.Enabled = ready;
             fromButton.Enabled = ready;
             swapButton.Enabled = ready;
             languageButton.Enabled = ready;
@@ -757,14 +676,9 @@ namespace Chatter.App {
 
         void LoadChannelSettings() {
             suppress = true;
-            incomingButton.Caption = LanguageLabel(IncomingLanguage());
             fromButton.Caption = LanguageLabel(OutgoingSource());
             languageButton.Caption = LanguageLabel(OutgoingLanguage());
-            ChannelPreference? channel = preferences.FindChannel(selected);
-            auto.On = channel != null && channel.AutoTranslate.HasValue ? channel.AutoTranslate.Value : preferences.AutoTranslateIncoming;
             bool ready = selected.Length > 0;
-            incomingButton.Enabled = ready;
-            auto.Enabled = ready;
             fromButton.Enabled = ready;
             swapButton.Enabled = ready;
             languageButton.Enabled = ready;
@@ -812,31 +726,19 @@ namespace Chatter.App {
             return "English";
         }
 
-        enum LanguagePick { Incoming, Outgoing, Source }
+        enum LanguagePick { Outgoing, Source }
 
         void PickLanguage(PillButton source, LanguagePick pick) {
-            string current = pick == LanguagePick.Incoming ? IncomingLanguage() : pick == LanguagePick.Source ? OutgoingSource() : OutgoingLanguage();
-            var menu = new LanguageMenu();
+            string current = pick == LanguagePick.Source ? OutgoingSource() : OutgoingLanguage();
+            var menu = languageMenu; menu.Close(); menu.Items.Clear();
             if (pick == LanguagePick.Source) menu.Add("auto", "Automatic", current == "auto");
             for (int i = 0; i < ChatRules.Languages.Length; i++)
                 menu.Add(ChatRules.Languages[i], ChatRules.LanguageNames[i], current == ChatRules.Languages[i]);
             var origin = source.PointToScreen(new Point(0, source.Height + 6));
-            menu.ShowAt(this, origin, delegate(string id) {
-                if (pick == LanguagePick.Incoming) SetIncoming(id);
-                else if (pick == LanguagePick.Source) SetOutgoingSource(id);
+            menu.ShowAt(source, origin, delegate(string id) {
+                if (pick == LanguagePick.Source) SetOutgoingSource(id);
                 else SetOutgoing(id);
             });
-        }
-
-        void SetIncoming(string id) {
-            incomingButton.Caption = LanguageLabel(id);
-            if (selected.Length > 0) StoreFor(selected, entry => entry.IncomingLanguage = id);
-            else {
-                preferences.IncomingLanguage = id;
-                SavePreferences();
-            }
-            BumpTranslation();
-            KickAuto();
         }
 
         void SetOutgoing(string id) {
@@ -878,30 +780,7 @@ namespace Chatter.App {
         void ApplyPreferences() {
             TopMost = preferences.Experience.AlwaysOnTop;
             if (IsHandleCreated && !DemoMode) transcript.UseModern(preferences.Experience.ModernTranscript, preferences.Experience.MessageFontSize);
-            providerSummary.Text = preferences.ProviderSummary();
             LoadChannelSettings();
-        }
-
-        void OpenPreferences() {
-            if (busy || preparingTranslator) {
-                notice = "Wait for the current translation to finish before changing providers.";
-                Render();
-                return;
-            }
-            editingPreferences = true;
-            DialogResult result;
-            using (var dialog = new SetupForm(preferences, false)) {
-                try { result = dialog.ShowDialog(this); }
-                finally { editingPreferences = false; }
-                if (result != DialogResult.OK) { KickAuto(); return; }
-                preferences = dialog.Result ?? throw new InvalidOperationException("No translation settings were saved.");
-            }
-            preview.Visible = false;
-            actionError = notice = "";
-            ApplyPreferences();
-            BumpTranslation();
-            if (preferences.UsesLocalTranslator) PrepareTranslator();
-            else KickAuto();
         }
 
         void SavePreferences() {
@@ -973,7 +852,7 @@ namespace Chatter.App {
                 try {
                     Post(delegate {
                         if (target != preferences.Endpoint) return;
-                        translatorOffline = !up && target.Length > 0 && auto.On;
+                        translatorOffline = !up && target.Length > 0 && ChannelAutoTranslate(selected);
                         if (up) actionError = "";
                         Render();
                         if (up) KickAuto();
@@ -985,7 +864,7 @@ namespace Chatter.App {
         void KickAuto() {
             if (DemoMode) return;
             bool waiting = preparingTranslator && preferences.Endpoint == ChatRules.LocalTranslator;
-            if (editingPreferences || waiting || !reading || translating) return;
+            if (waiting || !reading || translating) return;
             while (manualQueue.Count > 0) {
                 var next = manualQueue.Dequeue();
                 if (snapshot == null) break;
@@ -1064,7 +943,6 @@ namespace Chatter.App {
                                 translationErrors[message.Id] = error;
                                 if (Translator.IsDeepL(request.Endpoint)) {
                                     StoreFor(channelName, entry => entry.AutoTranslate = false);
-                                    if (selected == channelName) auto.On = false;
                                     actionError = error;
                                 }
                             }
@@ -1165,23 +1043,12 @@ namespace Chatter.App {
             });
         }
 
-        void CheckSender() {
-            ChatChannel? channel = Current();
-            if (busy || channel == null) return;
-            busy = true;
-            actionError = "";
-            notice = "";
+        async Task<string> CheckSender() {
+            if (DemoMode) return "Preview mode. No game connection was checked.";
+            var channel = Current();
+            if (busy || channel == null || snapshot?.Connected != true || !reading) throw new InvalidOperationException("Select an open conversation while connected in menus or the lobby.");
             string target = channel.Name;
-            RefreshActions();
-            Task.Run(delegate {
-                try {
-                    service.Check(target);
-                    Post(delegate { busy = false; notice = "Direct sender is ready. No message was sent."; Render(); });
-                } catch (Exception ex) {
-                    string error = ex.Message;
-                    Post(delegate { busy = false; actionError = error; Render(); });
-                }
-            });
+            return await Task.Run(() => { service.Check(target); return "Sender is ready. No message was sent."; });
         }
 
         public void LoadDemo() {
@@ -1212,8 +1079,6 @@ namespace Chatter.App {
             suppress = true;
             preferences.Endpoint = ChatRules.LocalTranslator;
             preferences.ApiKey = "";
-            incomingButton.Caption = "English";
-            auto.On = true;
             suppress = false;
             historyIds = new Dictionary<string, HashSet<string>>();
             viewSignature = "";
@@ -1237,58 +1102,25 @@ namespace Chatter.App {
         static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
     }
 
-    sealed class LanguageMenu : Form {
-        readonly FlowLayoutPanel stack = new FlowLayoutPanel();
+    sealed class LanguageMenu : ContextMenuStrip {
         Action<string>? chosen;
-
         public LanguageMenu() {
-            FormBorderStyle = FormBorderStyle.None;
-            ShowInTaskbar = false;
-            StartPosition = FormStartPosition.Manual;
-            BackColor = Palette.Elevated;
-            Padding = new Padding(6);
-            Width = 180;
-            stack.Dock = DockStyle.Fill;
-            stack.FlowDirection = FlowDirection.TopDown;
-            stack.WrapContents = false;
-            stack.BackColor = Palette.Elevated;
-            Controls.Add(stack);
-            Deactivate += delegate { Close(); };
+            BackColor = Palette.Field; ForeColor = Palette.Ink; Font = UiFont.Body;
+            ShowImageMargin = false; ShowCheckMargin = true; Renderer = new SettingsPicker.PickerRenderer();
         }
-
         public void Add(string id, string label, bool selected) {
-            var item = new Label {
-                Text = label,
-                Width = 156,
-                Height = 30,
-                TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(10, 0, 0, 0),
-                ForeColor = selected ? Palette.Ink : Palette.Muted,
-                BackColor = Palette.Elevated,
-                Font = selected ? UiFont.BodyStrong : UiFont.Body,
-                Cursor = Cursors.Hand
-            };
-            item.MouseEnter += delegate { item.BackColor = Palette.Field; };
-            item.MouseLeave += delegate { item.BackColor = Palette.Elevated; };
-            item.Click += delegate { if (chosen != null) chosen(id); Close(); };
-            stack.Controls.Add(item);
+            var item = new ToolStripMenuItem(label) { Checked = selected };
+            item.Click += delegate { chosen?.Invoke(id); };
+            Items.Add(item);
         }
-
         public void ShowAt(IWin32Window owner, Point screen, Action<string> onChoice) {
             chosen = onChoice;
-            int height = 12 + stack.Controls.Count * 30;
-            var screenBounds = Screen.FromPoint(screen).WorkingArea;
-            int limit = Math.Max(180, screenBounds.Height - 16);
-            if (height > limit) {
-                height = limit;
-                stack.AutoScroll = true;
-                Width = 196;
-            }
-            if (screen.Y + height > screenBounds.Bottom) screen.Y -= height + 40;
-            if (screen.Y < screenBounds.Top) screen.Y = screenBounds.Top;
-            Location = screen;
-            Size = new Size(Width, height);
-            Show(owner);
+            if (owner is Control control) {
+                int width = Math.Max(control.Width, (int)Math.Round(180 * control.DeviceDpi / 96.0));
+                MinimumSize = new Size(width, 0);
+                foreach (ToolStripItem item in Items) { item.AutoSize = false; item.Size = new Size(width, Math.Max(Font.Height + 12, (int)Math.Round(28 * control.DeviceDpi / 96.0))); }
+                Show(control, control.PointToClient(screen));
+            } else Show(screen);
         }
     }
 }

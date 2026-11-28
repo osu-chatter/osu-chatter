@@ -11,6 +11,7 @@ namespace Chatter.App {
         Action? refreshChatFields;
         void AddProvider(FlowLayoutPanel page, bool manual) {
             string[] names = { "Local · lightweight", "Local AI", "DeepL API Free", "DeepL API Pro", "LibreTranslate", "Chat API", "No translation" };
+            if (firstRunSetup && !manual) names[names.Length - 1] = "Chat without translation";
             string[] codes = { ChatRules.LocalTranslator, Translator.LocalModel, Translator.DeepLFree, Translator.DeepLPro, "custom", Translator.ChatApi, Translator.NoTranslation };
             if (manual) { names = new[] { "Same as automatic" }.Concat(names).ToArray(); codes = new[] { "" }.Concat(codes).ToArray(); }
             string original = manual ? working.ManualEndpoint : working.Endpoint;

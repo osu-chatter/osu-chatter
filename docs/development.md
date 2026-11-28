@@ -21,7 +21,9 @@ These build the app, test the compatibility monitor offline, run the application
 .\check.bat -NoPause -ModernTranscriptCheck
 ```
 
-With WebView2 installed, this also exercises the real modern chat view and transitions between chat and settings.
+With WebView2 installed, this also exercises the real modern chat view, renderer-failure recovery and transitions between chat and settings. The recovery test uses an isolated temporary WebView2 profile and terminates only its own test browser process. Run it separately with `Chatter.Tests.exe --renderer-recovery-test`.
+
+The app's `--shot` and `--shot-empty` modes use the normal modern renderer and composite a WebView2 preview into the native window capture. `--shot-settings <path> <section>` uses the same settings view as the app. These modes use fixture conversations, not live chat.
 
 For repaint changes, use an unlocked Windows desktop:
 

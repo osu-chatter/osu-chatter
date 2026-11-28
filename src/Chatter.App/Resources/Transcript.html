@@ -1,8 +1,10 @@
 <!doctype html><html><head><meta charset='utf-8'><meta http-equiv='Content-Security-Policy' content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:#0c0d10;color:#f3f4f6;font:14px 'Segoe UI','Segoe UI Emoji',sans-serif}body{overflow:hidden}#log{height:100%;overflow:auto;padding:20px 24px 65px;scrollbar-color:#414650 #0c0d10;overflow-anchor:none}article{display:flex;gap:10px;margin:0 0 18px;align-items:flex-end}article.own{justify-content:flex-end}article.system{justify-content:center;color:#78808e;font-size:12px}.avatar{width:30px;height:30px;border-radius:50%;object-fit:cover;background:#262c37;display:grid;place-items:center;flex:none;color:#b0bac9}.avatar.gold{border:2px solid #e8c47a}.content{max-width:80%;min-width:80px}.sender{color:#a0a9b9;font-size:12px;margin:0 0 5px 3px;background:none;border:0;padding:0;cursor:pointer}.bubble{border:1px solid #282e39;border-radius:12px;background:#1c2028;padding:11px 14px;overflow-wrap:anywhere;line-height:1.5}.own .bubble{background:#4a1c2a;border-color:#672d41}.body,.translation{white-space:pre-wrap;unicode-bidi:plaintext}.translation{border-top:1px solid #ffffff24;margin-top:10px;padding-top:8px;color:#d6dbe4}.meta{display:flex;gap:10px;justify-content:space-between;color:#929baa;font-size:11px;margin-top:7px}.error{color:#fecdd3;font-size:12px;margin-top:8px}a{color:inherit;text-decoration-color:#8b9bac;text-underline-offset:3px}a:hover{color:#fff;text-decoration-color:#e11d48}button{font:inherit;cursor:pointer}.translate{background:none;border:0;color:#a7b0c0;padding:0;font-size:11px}.state{color:#7c8798}#latest{position:absolute;right:20px;bottom:16px;border:1px solid #4c5360;border-radius:20px;background:#252a34;color:#fff;padding:8px 15px;box-shadow:0 4px 18px #0007}#search{position:absolute;top:8px;right:20px;z-index:2;padding:8px;border:1px solid #454d5c;border-radius:8px;background:#181b22}#search input{background:#1e222b;color:white;border:0;outline:0;font:inherit}#menu{position:absolute;z-index:3;background:#1e222b;border:1px solid #454d5c;border-radius:9px;padding:5px;box-shadow:0 8px 30px #0008}#menu button{display:block;text-align:left;background:none;border:0;color:#eee;padding:8px 14px;width:100%}#menu button:hover{background:#353b48}#empty{text-align:center;color:#838d9f;padding:60px 20px}small{color:#8893a5}article.action .body{font-style:italic} [hidden]{display:none!important}
+article.grouped{margin-top:-10px}article.grouped .avatar{visibility:hidden}
 </style></head><body><div id='log'><div id='empty'></div></div><button id='latest' hidden>Jump to latest ↓</button><div id='search' hidden><input placeholder='Find in this conversation'><button>×</button></div><div id='menu' hidden></div><script>
 const log = document.querySelector('#log'), jump = document.querySelector('#latest'), menu = document.querySelector('#menu');
 let rows = new Map(), pinned = true, readingAnchor = null, visibleTimer = 0, lastVisible = '';
+let viewportWidth = log.clientWidth, viewportHeight = log.clientHeight;
 const visibleIds = new Set();
 function post(action, id = '', value = '') { chrome.webview.postMessage({ action, id, value }); }
 // IntersectionObserver avoids measuring every message on every wheel/scroll frame.
@@ -10,8 +12,8 @@ function visible() {
     if (visibleTimer) return;
     visibleTimer = setTimeout(() => {
         visibleTimer = 0;
-        const ids = [...rows.keys()].filter(id => visibleIds.has(id)), signature = JSON.stringify(ids);
-        if (signature !== lastVisible) { lastVisible = signature; chrome.webview.postMessage({ action: 'visible', ids }); }
+        const ids = [...rows.keys()].filter(id => visibleIds.has(id)), position = anchor(), signature = JSON.stringify([ids, position, pinned]);
+        if (signature !== lastVisible) { lastVisible = signature; chrome.webview.postMessage({ action: 'visible', ids, anchor: position, pinned }); }
     }, 60);
 }
 const intersections = new IntersectionObserver(entries => {
@@ -34,7 +36,10 @@ function anchor() {
 function restore(saved, bottom) {
     if (!log.clientHeight) return;
     if (bottom) log.scrollTop = log.scrollHeight;
-    else if (saved) log.scrollTop = rows.has(saved.id) ? rows.get(saved.id).offsetTop - saved.offset : 0;
+    else if (saved) {
+        const row = rows.get(saved.id);
+        log.scrollTop = row ? row.offsetTop - Math.max(saved.offset, 1 - row.offsetHeight) : 0;
+    }
     pinned = log.scrollHeight - log.scrollTop - log.clientHeight < 35;
     jump.hidden = pinned;
     readingAnchor = anchor();
@@ -77,7 +82,7 @@ function context(e, r) {
 }
 function patch(e, r, data) {
     // Keep the body, selection and animated avatar alive when only translation/status changes.
-    const signature = JSON.stringify([r.sender, r.text, r.time, r.system, r.own, r.action, r.avatar, r.supporter, r.links, data.showTranslate]);
+    const signature = JSON.stringify([r.sender, r.text, r.time, r.system, r.own, r.action, r.avatar, r.supporter, r.links]);
     if (e.dataset.signature !== signature) {
         e.dataset.signature = signature; e.replaceChildren();
         e.className = r.system ? 'system' : r.own ? 'own' : '';
@@ -96,13 +101,15 @@ function patch(e, r, data) {
             const tr = element('div', 'translation'); tr.dir = 'auto'; bubble.append(tr);
             bubble.append(element('div', 'error'));
             const meta = element('div', 'meta');
-            if (data.showTranslate && !r.own) {
+            if (!r.own) {
                 const b = element('button', 'translate'); b.onclick = () => post('translate', r.id); meta.append(b);
             }
             meta.append(element('span', 'state')); meta.append(element('span', '', r.time.slice(0, 5)));
             bubble.append(meta); content.append(bubble); e.append(content);
         }
     }
+    e.classList.toggle('grouped', !!r.grouped);
+    const name = e.querySelector('.sender'); if (name) name.hidden = !!r.grouped || !!r.own;
     if (!r.system) {
         for (const [selector, text] of [['.translation', r.translated && r.translated !== r.text ? r.translated : ''], ['.error', r.error || ''], ['.state', r.state || '']]) {
             const part = e.querySelector(selector);
@@ -110,7 +117,7 @@ function patch(e, r, data) {
             part.hidden = !text;
         }
         const button = e.querySelector('.translate');
-        if (button) { const text = r.translated ? 'Translate again' : 'Translate'; if (button.textContent !== text) button.textContent = text; }
+        if (button) { button.hidden = !(r.canTranslate ?? data.showTranslate); const text = r.translateCaption || (r.translated ? 'Retranslate' : 'Translate'); if (button.textContent !== text) button.textContent = text; }
     }
     context(e, r);
 }
@@ -144,10 +151,16 @@ window.update = data => {
 };
 log.onscroll = () => {
     if (!log.clientHeight) return;
+    // A resize can dispatch scroll before ResizeObserver. Keep the old anchor
+    // until its offset has been restored for the new viewport geometry.
+    if (log.clientWidth !== viewportWidth || log.clientHeight !== viewportHeight) return;
     pinned = log.scrollHeight - log.scrollTop - log.clientHeight < 35;
     jump.hidden = pinned; readingAnchor = anchor();
 };
-new ResizeObserver(() => restore(readingAnchor, pinned)).observe(log);
+new ResizeObserver(() => {
+    viewportWidth = log.clientWidth; viewportHeight = log.clientHeight;
+    restore(readingAnchor, pinned);
+}).observe(log);
 jump.onclick = () => restore(null, true);
 document.onclick = e => { if (!menu.contains(e.target)) menu.hidden = true; };
 window.showSearch = () => { const s = document.querySelector('#search'); s.hidden = false; s.querySelector('input').focus(); };

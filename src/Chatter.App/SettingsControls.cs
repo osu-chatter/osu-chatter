@@ -8,6 +8,7 @@ namespace Chatter.App {
     // it is populated, parented and sized. Settings has many of them. Keep the
     // closed selector lightweight and create its native popup only on demand.
     sealed class SettingsPicker : Control {
+        int Px(int value) => PaintKit.Px(this, value);
         public List<string> Items { get; } = new List<string>();
         public event EventHandler? SelectedIndexChanged;
         internal Action<int>? ScrollRequested;
@@ -30,12 +31,12 @@ namespace Chatter.App {
         protected override void OnPaint(PaintEventArgs e) {
             PaintKit.ClearBehind(e.Graphics, this);
             var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
-            PaintKit.FillRound(e.Graphics, bounds, 7, Palette.Field);
-            PaintKit.StrokeRound(e.Graphics, bounds, 7, Focused ? Palette.Accent : Palette.Line);
-            TextRenderer.DrawText(e.Graphics, selectedIndex < 0 ? "Choose…" : Items[selectedIndex], Font, new Rectangle(12, 0, Math.Max(0, Width - 38), Height), Enabled ? Palette.Ink : Palette.Faint, PaintKit.Single);
+            PaintKit.FillRound(e.Graphics, bounds, Px(7), Palette.Field);
+            PaintKit.StrokeRound(e.Graphics, bounds, Px(7), Focused ? Palette.Accent : Palette.Line);
+            TextRenderer.DrawText(e.Graphics, selectedIndex < 0 ? "Choose…" : Items[selectedIndex], Font, new Rectangle(Px(12), 0, Math.Max(0, Width - Px(38)), Height), Enabled ? Palette.Ink : Palette.Faint, PaintKit.Single);
             using (var pen = new Pen(Palette.Muted, 1.5f)) {
-                int x = Width - 20, y = Height / 2;
-                e.Graphics.DrawLines(pen, new[] { new Point(x - 4, y - 2), new Point(x, y + 2), new Point(x + 4, y - 2) });
+                int x = Width - Px(20), y = Height / 2;
+                e.Graphics.DrawLines(pen, new[] { new Point(x - Px(4), y - Px(2)), new Point(x, y + Px(2)), new Point(x + Px(4), y - Px(2)) });
             }
         }
         protected override void OnClick(EventArgs e) { Focus(); OpenChoices(); base.OnClick(e); }
@@ -55,7 +56,7 @@ namespace Chatter.App {
             for (int i = 0; i < Items.Count; i++) {
                 var item = (ToolStripMenuItem)menu.Items[i];
                 item.Text = Items[i]; item.Checked = i == selectedIndex; item.AutoSize = false;
-                item.Size = new Size(Math.Max(Width - 5, 120), Math.Max(Font.Height + 12, 28));
+                item.Size = new Size(Math.Max(Width - Px(5), Px(120)), Math.Max(Font.Height + Px(12), Px(28)));
             }
             menu.MinimumSize = new Size(Width, 0);
             menu.Show(this, new Point(0, Height));
@@ -90,7 +91,7 @@ namespace Chatter.App {
             public override AccessibleStates State => base.State | AccessibleStates.HasPopup | (owner.menu?.Visible == true ? AccessibleStates.Expanded : AccessibleStates.Collapsed);
             public override void DoDefaultAction() { owner.Focus(); owner.OpenChoices(); }
         }
-        sealed class PickerRenderer : ToolStripProfessionalRenderer {
+        internal sealed class PickerRenderer : ToolStripProfessionalRenderer {
             protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e) {
                 var bounds = e.ImageRectangle;
                 using (var brush = new SolidBrush(e.Item.Selected ? Palette.Elevated : Palette.Field)) e.Graphics.FillRectangle(brush, bounds);

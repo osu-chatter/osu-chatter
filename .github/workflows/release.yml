@@ -15,13 +15,17 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate pull request title
+      - name: Validate pull request branch and title
         if: github.event_name == 'pull_request'
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BRANCH: ${{ github.head_ref }}
         shell: pwsh
         run: |
           $allowedTypes = 'feat|fix|docs|refactor|perf|test|build|ci|chore|style|revert'
+          if ($env:PR_BRANCH -cnotmatch "^($allowedTypes)/[a-z0-9]+(-[a-z0-9]+)*$") {
+            Write-Error 'Source branch must use <type>/<short-description> with lowercase words or digits separated by single hyphens, for example: fix/ui-consistency'
+          }
           if ($env:PR_TITLE -cnotmatch "^($allowedTypes)(\([a-z0-9][a-z0-9/-]*\))?!?: [a-z0-9].{0,70}$" -or $env:PR_TITLE.Length -gt 72) {
             Write-Error 'PR title must be lowercase Conventional Commits, no longer than 72 characters, for example: fix(translator): retry failed setup'
           }

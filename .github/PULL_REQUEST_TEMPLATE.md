@@ -18,6 +18,7 @@ List the checks you actually ran. For the standard local checks:
 ## Before submitting
 
 - [ ] The PR targets `main`.
+- [ ] The source branch follows `<type>/<short-description>` in `CONTRIBUTING.md`.
 - [ ] The PR title follows the Conventional Commits format in `CONTRIBUTING.md`.
 - [ ] The diff contains only intended changes; no generated output, secrets, chat contents, or private user data.
 - [ ] Commits use the format in `CONTRIBUTING.md`.
